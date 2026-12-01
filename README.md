@@ -118,7 +118,11 @@ Spring Boot REST API
 
 运行前必须启动 PostgreSQL、Qdrant 和本地 Embedding 服务。PostgreSQL 只保存业务数据，Qdrant 专门保存岗位向量。具体命令见下方运行说明。
 
-浏览器地址：<http://localhost:8080>
+默认浏览器地址为 <http://localhost:8080>。如果 8080 已被本机其他应用占用，在启动前设定
+`$env:SERVER_PORT = "8081"`，并访问 <http://localhost:8081>。访问同一端口下的
+`/api/health` 应返回 `service: careernav` 和 `status: UP`。
+如果同时运行 LangGraph，请在启动 Python 服务前设定
+`$env:CAREERNAV_API_BASE = "http://127.0.0.1:8081/api"`，让诊断工具回连同一个 Spring Boot 端口。
 
 ## Agent 状态持久化
 

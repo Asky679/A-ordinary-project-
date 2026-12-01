@@ -1,0 +1,4 @@
+[mcp_servers.design_registries]
+command = "cmd.exe"
+args = ["/d", "/c", "npx.cmd", "-y", "shadcn@4.23.1", "mcp"]
+startup_timeout_sec = 60

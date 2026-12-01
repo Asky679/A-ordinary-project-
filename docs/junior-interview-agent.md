@@ -11,7 +11,7 @@
 
 包含：
 
-- `reference.json`：初级面试规则、方向重点、真实问法、公司规模差异和官方证据摘要。
+- `reference.json`：随项目发布的初级面试规则、八个方向的问题模板和官方调研摘要。模板根据本文的评估维度编写，调研计数来自 [官网调研记录](china-official-career-web-research.md)。
 - `official_career_pages.csv`：129 个官方招聘入口的核验结果。
 - `baidu_campus_jobs.csv`：百度官方校园招聘岗位样本。
 - `tencent_0_1_jobs.csv`：腾讯官方经验不限/一年以上技术岗位样本。
@@ -50,7 +50,7 @@
 
 ## 4. 方向级问题矩阵与自适应流程
 
-`reference.json` 新增 `direction_stage_patterns`，覆盖 8 个方向、10 个技术阶段，共 80 个方向级问题模板：
+`reference.json` 的 `direction_stage_patterns` 覆盖 8 个方向，每个方向提供 8 个技术阶段的问题模板：
 
 - Java后端
 - 前端

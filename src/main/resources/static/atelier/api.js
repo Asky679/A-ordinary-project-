@@ -27,7 +27,11 @@ export async function request(path, { method = 'GET', data, signal, file = false
     localStorage.removeItem('careernav-auth-token');
     window.dispatchEvent(new CustomEvent('careernav:unauthorized'));
   }
-  if (!response.ok || payload.success === false) throw new Error(payload.message || '服务暂时无法完成这个操作。');
+  if (!response.ok || payload.success === false) {
+    const error = new Error(payload.message || '服务暂时无法完成这个操作。');
+    error.status = response.status;
+    throw error;
+  }
   return payload.data;
 }
 

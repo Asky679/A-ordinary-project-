@@ -1,25 +1,21 @@
 import { $, routes, error } from './ui.js';
-import { cover, workHeader } from './spaces.js';
-import { city } from './city.js';
-import { studio } from './studio.js';
-import { jobs } from './jobs.js';
-import { observatory } from './observatory.js';
-import { getSkill, skillAtlas, skillDetail } from './skill-atlas.js';
-import { interview, growth } from './practice.js';
-import { workflow } from './workflow.js';
-import { project } from './project.js';
+import { cover, workHeader } from './spaces.js?v=city-flow-1';
+import { city } from './city.js?v=place-cards-1';
+import { showHarborView, stopHarborMotion } from './harbor-motion.js';
+import { studio } from './studio.js?v=scan-import-1';
+import { jobs } from './jobs.js?v=live-data-1';
+import { interview, growth } from './practice.js?v=dialogue-3';
+import { project } from './project.js?v=source-preview-1';
 import { initAuth } from './auth.js';
+import './interaction.js?v=room-feedback-1';
 
 const root = $('#content');
 const mapHome = $('.map-home');
 const quickNav = $('.quick-nav');
 const motion = $('#motion');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const views = { home:city, studio, jobs, interview, growth, project, workflow };
+const views = { home:city, studio, jobs, interview, growth, project };
 let controller;
-let transition;
-let transitionTimer;
-let transitionStartedAt = 0;
 let motionOff = false;
 try { motionOff = localStorage.getItem('atelier-motion') === 'off'; } catch {}
 
@@ -29,6 +25,8 @@ function syncMotion() {
   motion.textContent = on?'动效开':'动效关';
   motion.setAttribute('aria-pressed',String(on));
   motion.disabled = reduced.matches;
+  if (!on) stopHarborMotion();
+  document.dispatchEvent(new Event('atelier-motion-change'));
 }
 motion.addEventListener('click',()=>{
   motionOff = !motionOff;
@@ -37,40 +35,6 @@ motion.addEventListener('click',()=>{
 });
 reduced.addEventListener('change',syncMotion);
 syncMotion();
-
-function clearTransitionArtifacts() {
-  clearTimeout(transitionTimer);
-  document.body.removeAttribute('data-share-planet');
-  const html = document.documentElement;
-  delete html.dataset.harborJourney;
-  delete html.dataset.harborDirection;
-  $('[data-journey-mark]',root)?.removeAttribute('data-journey-mark');
-}
-
-function finishTransition(force = false) {
-  const current = transition;
-  transition = null;
-  clearTransitionArtifacts();
-  if (force && current?.skipTransition) {
-    try { current.skipTransition(); } catch {}
-  }
-  return current;
-}
-
-function watchTransition(current) {
-  clearTimeout(transitionTimer);
-  transitionStartedAt = performance.now();
-  transitionTimer = setTimeout(() => {
-    if (transition === current) finishTransition(true);
-  }, 1800);
-}
-
-function recoverStuckMotion({ closeDialog = false } = {}) {
-  finishTransition(true);
-  clearTransitionArtifacts();
-  document.body.classList.remove('modal-open', 'is-busy');
-  if (closeDialog && $('#dialog')?.open) $('#dialog').close();
-}
 
 function routeFromUrl() {
   const hash = location.hash.slice(1).split('?')[0];
@@ -81,22 +45,32 @@ function routeFromUrl() {
 
 function workLayer(route, query) {
   if (route === 'home') return false;
-  if (route === 'workflow') return true;
+  if (route === 'jobs') return query.get('lobby') !== '1';
   return query.get('work') === '1' || query.has('job') || query.has('resume') || query.has('session')
     || (route === 'growth' && query.has('report')) || (route === 'jobs' && (query.has('q') || query.has('posting')));
 }
 
-function skyLayer(query) {
-  if (getSkill(query.get('skill'))) return 'skill';
-  return query.get('atlas') === '1' ? 'atlas' : 'sky';
+function harborView(route, query, working) {
+  if (working) return 'work';
+  if (route === 'home') return 'home';
+  if (route === 'jobs' && query.get('lobby') === '1') return 'cabin';
+  return 'cabin';
 }
 
 async function navigate(focus = false){
   controller?.abort();
   controller = new AbortController();
   const {signal} = controller;
+  if (/^#workflow(?:\?|$)/.test(location.hash)) history.replaceState(history.state,'','#home');
   const route = routeFromUrl();
   const query = new URLSearchParams(location.hash.split('?')[1]);
+  // Old sky/atlas links remain usable and now lead to the actual jobs page.
+  if (route === 'jobs' && query.get('lobby') !== '1') {
+    if(query.has('planet') && !query.has('posting'))query.set('posting',query.get('planet'));
+    ['atlas','skill','from','sky','planet'].forEach(key=>query.delete(key));
+    query.set('work','1');
+    if(location.hash.startsWith('#jobs'))history.replaceState(history.state,'','#jobs?'+query);
+  }
   const legacyView = new URLSearchParams(location.search).get('view');
   if (!location.hash && legacyView && route!=='home') {
     query.set('work','1');
@@ -104,10 +78,19 @@ async function navigate(focus = false){
   }
   const working = workLayer(route,query);
   quickNav.open = false;
+  for (const link of quickNav.querySelectorAll('nav a')) {
+    const [path,params] = link.hash.slice(1).split('?');
+    const library = new URLSearchParams(params).has('library');
+    if (working && path===route && library===query.has('library')) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
   $('#notice').dataset.visible = 'false';
   document.body.dataset.layer = working ? 'work' : 'cover';
+  if($('#confirm-dialog').open) $('#confirm-dialog').close();
   if($('#dialog').open) $('#dialog').close();
   document.body.dataset.route = route;
+  const view = harborView(route,query,working);
+  document.body.dataset.harborView = view;
   document.title = routes[route][0]+' · 启程';
   mapHome.hidden = route === 'home';
   window.scrollTo(0,0);
@@ -118,21 +101,12 @@ async function navigate(focus = false){
     } else if (working) {
       root.innerHTML = workHeader(route, query) + '<div id="work-content"></div>';
       ready = views[route]($('#work-content', root), signal, query);
-    } else if (route === 'jobs') {
-      const layer = skyLayer(query);
-      if (layer === 'skill') {
-        const id = query.get('skill');
-        document.title = getSkill(id).name+' · 启程';
-        skillDetail(root,id,query.get('from') === 'atlas');
-      } else if (layer === 'atlas') {
-        document.title = '技能图鉴 · 启程';
-        skillAtlas(root);
-      } else {
-        observatory(root, signal, query);
-      }
     } else {
       cover(root, route, signal);
     }
+    const authArrival = document.body.dataset.authArrival;
+    delete document.body.dataset.authArrival;
+    if (!authArrival && !working) showHarborView(root,route,signal);
     if (focus) {
       const selected = $('.job-star[aria-pressed="true"]',root);
       (selected || root).focus({preventScroll:true});
@@ -145,121 +119,35 @@ async function navigate(focus = false){
     else root.innerHTML=error(cause);
   }
 }
-const harborJourneys = new Set(['studio','interview','growth','project','jobs']);
-
-async function settleJourneyArt() {
-  const image = $('.cover-photo,.reference-sky-background,.city-art',root);
-  if (!image || image.complete) return;
-  let timeout;
-  await Promise.race([
-    image.decode().catch(()=>{}),
-    new Promise(resolve=>{ timeout=setTimeout(resolve,180); })
-  ]);
-  clearTimeout(timeout);
-}
-
 window.addEventListener('hashchange', () => {
   const from = document.body.dataset.route;
   const to = routeFromUrl();
-  const query = new URLSearchParams(location.hash.split('?')[1]);
-  const working = workLayer(to,query);
-  const changingLayer = (document.body.dataset.layer === 'work') !== working;
-  const currentSky = $('[data-sky-view]',root)?.dataset.skyView ?? null;
-  const nextSky = to === 'jobs' && !working ? skyLayer(query) : null;
-  const changingSky = from === 'jobs' && to === 'jobs' && currentSky !== nextSky;
-  const skyBoot = nextSky === 'sky' && currentSky !== 'sky' && !query.has('planet');
-  const roomOpening = !working && ['home','studio','interview','growth','project'].includes(to);
-  const fromCover = document.body.dataset.layer !== 'work';
-  const leavingHarbor = from === 'home' && !working && harborJourneys.has(to) &&
-    (to !== 'jobs' || nextSky === 'sky');
-  const returningHarbor = to === 'home' && fromCover && harborJourneys.has(from);
-  const journey = leavingHarbor || returningHarbor;
-  const canAnimate = (journey || (!skyBoot && !roomOpening && (from !== to || changingLayer || changingSky)))
-    && document.startViewTransition && !document.body.classList.contains('no-motion')
-    && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  finishTransition(true);
-  const html = document.documentElement;
-  const restoreLandmark = () => {
-    if (returningHarbor) $('.city-landmark[data-destination="'+from+'"]',root)?.focus({preventScroll:true});
-  };
-  const currentPlanet = $('.sector-header,.job-star[aria-pressed="true"],.job-posting,.skill-room-detail',root);
-  const nextSector = nextSky === 'skill' ? query.get('skill') : query.get('sector');
-  const nextPosting = query.get(working ? 'posting' : 'planet');
-  const sharePlanet = canAnimate && from === 'jobs' && to === 'jobs' && (changingLayer || changingSky)
-    && ((nextSector && currentPlanet?.dataset.sector === nextSector)
-      || (nextPosting && currentPlanet?.dataset.posting === nextPosting));
-  document.body.toggleAttribute('data-share-planet',Boolean(sharePlanet));
-  if (!canAnimate) {
-    navigate(true);
-    restoreLandmark();
-    return;
-  }
-  const room = query.get('room') === 'meeting' ? 'meeting' : 'window';
-  const cafeLight = from === 'interview' && to === 'interview' && working
-    ? $('.cafe-seat[data-room-option="'+room+'"] .seat-light',root) : null;
-  const target = (cafeLight || $('.city-landmark[data-destination="'+to+'"] .landmark-beacon',root)
-    || (to === 'jobs' ? currentPlanet?.querySelector('.planet-surface') : null))?.getBoundingClientRect();
-  document.documentElement.style.setProperty('--jump-x', target ? target.left+target.width/2+'px' : '50%');
-  document.documentElement.style.setProperty('--jump-y', target ? target.top+target.height/2+'px' : '50%');
   const requestedHash = location.hash;
-  const markJourneyPlace = () => {
-    const place = leavingHarbor ? to : from;
-    $(`.city-landmark[data-destination="${place}"] .landmark-beacon,[data-place-mark="${place}"]`,root)
-      ?.setAttribute('data-journey-mark','');
-  };
-  if (journey) {
-    html.dataset.harborJourney = leavingHarbor ? to : from;
-    html.dataset.harborDirection = leavingHarbor ? 'out' : 'back';
-    markJourneyPlace();
-  }
-  transition = document.startViewTransition(async () => {
+  const openRoute = () => {
     if (location.hash !== requestedHash) return;
     navigate(true);
-    restoreLandmark();
-    if (journey) {
-      markJourneyPlace();
-      await settleJourneyArt();
+    if (to === 'home' && from && from !== 'home') {
+      const nearby = $(`.city-landmark[data-destination="${from}"]`,root);
+      if (nearby) nearby.focus({preventScroll:true});
     }
-  });
-  const current = transition;
-  watchTransition(current);
-  current.ready.catch(()=>{});
-  current.finished.finally(() => {
-    if (transition === current) {
-      transition = null;
-      clearTransitionArtifacts();
-    }
-  }).catch(()=>{
-    if (transition === current) finishTransition(true);
-  });
+  };
+  if (to === 'home') document.body.dataset.authArrival = 'true';
+  openRoute();
 });
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
+  if ($('#confirm-dialog')?.open) return;
   const dialog = $('#dialog');
   if (dialog?.open) {
     dialog.close();
     event.preventDefault();
     return;
   }
-  if (transition || document.documentElement.hasAttribute('data-harbor-journey')
-      || document.body.hasAttribute('data-share-planet')) {
-    recoverStuckMotion();
-  }
-});
-
-window.addEventListener('pageshow', () => {
-  if (document.documentElement.hasAttribute('data-harbor-journey')
-      || document.body.hasAttribute('data-share-planet')) {
-    requestAnimationFrame(() => recoverStuckMotion());
-  }
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && transition
-      && performance.now() - transitionStartedAt > 1600) {
-    recoverStuckMotion();
-  }
+  if (document.hidden) stopHarborMotion();
 });
 quickNav.addEventListener('click',event => {
   const destination = event.target.closest('a');

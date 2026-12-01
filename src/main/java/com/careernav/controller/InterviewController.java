@@ -33,7 +33,7 @@ public class InterviewController {
     @PostMapping("/{id}/answers")
     public ApiResponse<InterviewView> answer(@PathVariable Long id,
                                              @Valid @RequestBody InterviewAnswerRequest request) {
-        return ApiResponse.ok(service.answer(id, request.answer()));
+        return ApiResponse.ok(service.answer(id, request.answer(), request.questionAt()));
     }
 
     @PostMapping("/{id}/undo")

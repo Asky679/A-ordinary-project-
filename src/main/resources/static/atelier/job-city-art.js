@@ -1,0 +1,21 @@
+import { esc } from './ui.js';
+
+const hash=value=>Array.from(String(value)).reduce((n,c)=>(Math.imul(n,31)+c.charCodeAt(0))>>>0,7);
+const places=[
+  ['上海','SHANGHAI','东方明珠', '<path d="M244 210V90m-28 130 17-52m39 52-17-52M239 93V42h10v51M244 42V13"/><circle cx="244" cy="139" r="29"/><circle cx="244" cy="80" r="13"/><path d="M234 111V98h20v13M232 168v42h24v-42"/>'],
+  ['杭州','HANGZHOU','雷峰塔','<path d="M216 213V92h70v121M204 97l47-23 48 23zM203 129l48-22 48 22zM203 162l48-22 48 22zM201 194l50-22 50 22zM210 73l41-20 41 20zM251 53V25m-6 6h12M227 213v-18m23 18v-18m24 18v-18"/>'],
+  ['长沙','CHANGSHA','湘江桥影','<path d="M16 190h468M161 190V55h9v135M349 190V55h9v135M165 67Q255 213 354 67M165 89 28 190m137-101L300 190M354 89 218 190m136-101L486 190M98 151v39m34-78v78m67-60v60m39-26v26m47-26v26m35-60v60m67-80v80m34-34v34"/>'],
+  ['北京','BEIJING','天坛祈年殿','<path d="M182 211h145l-13-15H195zM203 196v-69h104v69M184 130l71-32 72 32zM191 105l64-29 64 29zM204 80l51-27 51 27zM255 53V30m-8 6h16M216 136v54m26-54v54m26-54v54m25-54v54"/>'],
+  ['广州','GUANGZHOU','广州塔','<path d="M224 213c16-44 23-66 20-96-3-38-8-55-8-77m44 173c-16-44-23-66-20-96 3-38 8-55 8-77M236 40h32M252 40V7M224 213l36-96M280 213l-36-96M230 193h44m-38-22h32m-28-22h24m-22-23h20m-18-23h20m-22-22h24m-26-22h28"/>'],
+  ['深圳','SHENZHEN','城市高塔','<path d="M221 213V73l25-39 24 39v140M246 34V11M230 72h31M230 96h31m-31 24h31m-31 24h31m-31 24h31m-31 24h31M293 213V115l23-28 19 28v98M174 213V111h31v102M135 213V139h27v74"/>']
+];
+export function cityArtwork(job={},index=0) {
+  const city=String(job.city||''),place=places.find(p=>city.includes(p[0]));
+  const h=hash((job.id??index)+':'+(job.company||city)),variant=h%6;
+  const palette=[['#142f42','#e2b775','#698f9c'],['#203b3b','#e1c89c','#739c97'],['#273443','#d9b796','#758b9c'],['#263c55','#c8d8d9','#6d95a4'],['#3d3934','#e4ca9f','#a38b6e'],['#253c3e','#d6b38c','#6f9f9d']][Math.floor(h/7)%6];
+  const [bg,ink,soft]=palette,uid='city-'+h+'-'+index;
+  const art=place?.[3]||'<path d="M129 216V124h31v92m12 0V87h40v129m13 0V43l25-26 25 26v173m17 0V103h39v113m12 0v-71h30v71M239 45v156m-54-94v94m119-77v77"/>';
+  const transforms=['translate(-100 -44) scale(1.6)','translate(96 10) scale(.82)','translate(-22 18) scale(1.04)','translate(-180 -84) scale(2)','translate(25 -23) scale(1.2)','translate(65 2) scale(.94)'];
+  const skyline=Array.from({length:19},(_,i)=>{const height=14+(h+i*73)%61;return `<rect x="${i*29-15}" y="${216-height}" width="${15+i%4*3}" height="${height}"/>`;}).join('');
+  return `<span class="job-city-art" data-art-variant="${variant}" style="--city-ink:${ink};--city-bg:${bg}"><svg viewBox="0 0 500 250" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(place?place[0]+' · '+place[2]+'艺术插画':city?city+' · 城市建筑插画':'城市建筑插画')}"><defs><linearGradient id="${uid}-sky" x2=".8" y2="1"><stop stop-color="${soft}"/><stop offset="1" stop-color="${bg}"/></linearGradient><mask id="${uid}-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="250"><rect width="500" height="250" fill="white"/><g fill="black" stroke="black" stroke-width="4">${art}</g></mask><pattern id="${uid}-dots" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".65" fill="${ink}" opacity=".3"/></pattern></defs><rect width="500" height="250" fill="${bg}"/><rect width="500" height="250" fill="url(#${uid}-sky)" opacity=".65"/><circle cx="${variant%2?370:120}" cy="75" r="${variant===3?93:53}" fill="${ink}" opacity="${variant===4?.4:.18}"/><g fill="${ink}" opacity=".14">${skyline}</g><g transform="${transforms[variant]}" fill="${variant===1||variant===4?ink:bg}" fill-opacity="${variant===1?.17:.64}" stroke="${ink}" stroke-width="${variant===3?1:1.7}" stroke-linejoin="round">${variant===4?`<g transform="translate(6 1)" opacity=".35" stroke="${soft}">${art}</g>`:''}${art}${variant===5?`<rect x="145" y="12" width="215" height="230" rx="1" fill="${ink}" stroke="none" opacity=".36" mask="url(#${uid}-cut)"/>`:""}</g>${variant===2?`<rect width="500" height="250" fill="url(#${uid}-dots)"/>`:''}<path d="M0 217H500M0 228h500M33 239h130m59-3h240" fill="none" stroke="${ink}" opacity=".2"/><path d="M16 18h22m-22 0v22m468-22h-22m22 0v22" fill="none" stroke="${ink}" opacity=".5"/></svg><span class="job-city-name">${esc(place?.[1]||'CITY STUDY')}<small>${esc(city||'地点待确认')}</small></span></span>`;
+}

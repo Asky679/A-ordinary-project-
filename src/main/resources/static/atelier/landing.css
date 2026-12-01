@@ -1,0 +1,113 @@
+/* Desktop public entrance: skyline and a full-screen account threshold. */
+.auth-gate{--auth-ink:#111a27;--auth-accent:#101d31;--auth-paper:#fff;display:block;padding:0;overflow:auto;background:#081427;color:#fff;scroll-behavior:smooth}
+.auth-gate::before{content:none}
+.auth-landing{display:block;width:100%;justify-self:stretch;align-self:stretch;min-height:100vh;padding:0;border:0;border-radius:0;background:#081427;color:#fff;box-shadow:none}
+.landing-nav{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:28px 5vw}
+.landing-brand{display:flex;align-items:center;gap:15px;color:#fff;text-decoration:none;font-size:28px;font-weight:650;letter-spacing:.05em}
+.landing-brand span{font:500 11px/1.5 Aptos,sans-serif;letter-spacing:.2em;border-left:1px solid #ffffff66;padding-left:15px}
+.landing-login,.landing-primary{border:1px solid #ffffff77;border-radius:99px;background:#fff;color:#102039;min-height:46px;padding:12px 25px;font-size:14px;font-weight:500;box-shadow:0 3px 16px #06112018}
+.auth-landing button{transition:transform .22s,background .22s,box-shadow .22s;cursor:pointer}
+.auth-landing button:hover{transform:translateY(-3px);box-shadow:0 8px 24px #0003}
+.auth-landing button:active{transform:translateY(0) scale(.97)}
+.auth-gate :is(button,a,input):focus-visible{outline:3px solid #80b7ee;outline-offset:4px}
+.landing-scroll{position:relative;width:100%;max-width:none;margin:0;padding:0}
+.skyline-stage{position:relative;min-height:780px;height:100svh;isolation:isolate;overflow:hidden}
+.skyline-view{position:absolute;inset:0;overflow:hidden;transform-origin:50% 47%;will-change:transform}
+.skyline-photo{width:100%;height:100%;object-fit:cover;object-position:50% 50%;filter:saturate(.75) brightness(.78)}
+.skyline-shade{position:absolute;inset:0;background:linear-gradient(180deg,#07152c50,transparent 35%,#05101a1a 55%,#041020e8),linear-gradient(90deg,#0b162a50,transparent 70%)}
+.auth-landing .skyline-word{position:absolute;top:14%;left:0;right:0;margin:0;text-align:center;font:300 12.7vw/1 Aptos,'Segoe UI',sans-serif;letter-spacing:-.065em;color:#ffffffb0;mix-blend-mode:screen;pointer-events:none}
+.skyline-window{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 5vw #081427,inset 0 0 75px 6vw #010713;z-index:1}
+.skyline-window i{position:absolute;top:5vw;bottom:5vw;width:9px;background:#081427;left:33%;box-shadow:3px 0 8px #0008}
+.skyline-window i+ i{left:67%}
+.landing-intro{position:absolute;z-index:2;left:6vw;bottom:16%;max-width:640px}
+.auth-landing .landing-eyebrow{font-size:12px;font-weight:400;letter-spacing:.22em;margin-bottom:22px;color:#e7ecf4}
+.landing-intro h1{font-family:var(--editorial-serif);font-size:clamp(46px,4.2vw,72px);line-height:1.28;letter-spacing:.015em;font-weight:400;margin:0 0 22px;color:#fff}
+.auth-landing .landing-intro>p:not(.landing-eyebrow){font-size:15px;line-height:1.9;font-weight:400;color:#e2e8f1;margin:0 0 30px}
+.landing-primary{display:flex;align-items:center;justify-content:space-between;gap:45px;min-height:54px}
+.landing-primary span{font-size:22px}
+.landing-caption{position:absolute;z-index:2;left:6vw;right:6vw;bottom:30px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #ffffff40;padding-top:20px;color:#e0e5ed;font-size:12px;letter-spacing:.08em}
+.landing-caption button{background:transparent;border:0;color:#fff;font-size:12px;padding:5px 14px}
+.landing-caption button span{display:inline-block;margin-left:18px}
+.auth-card:not([open]){display:none}
+/* Cutora study: full-bleed golden architecture and an inset white account sheet. */
+.auth-gate .auth-card[open]{position:fixed;inset:0;margin:0;display:grid;grid-template-columns:54.5% 45.5%;width:100vw;max-width:none;height:100svh;max-height:none;padding:0;border:0;border-radius:0;background:#12222c;color:#152031;box-shadow:none;animation:none;overflow:auto;isolation:isolate;scrollbar-width:thin;scrollbar-color:#bfa773 #17202a}
+.auth-card::backdrop{background:#12222c}
+.auth-scene{min-width:0;min-height:100svh;color:white}
+.auth-tower-art{position:absolute;inset:0;z-index:-1;overflow:hidden;background:#263c48;pointer-events:none}
+.auth-tower-art img{width:100%;height:100%;object-fit:cover;object-position:50% 50%;transform:scale(1.035);transform-origin:35% 42%}
+.auth-tower-art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#150e09b0,transparent 45%),linear-gradient(90deg,#0002,transparent 45%)}
+.auth-tower-light{position:absolute;inset:0;background:radial-gradient(ellipse at 13% 35%,#ffb83870,transparent 40%);mix-blend-mode:screen;opacity:.18}
+.auth-scene-brand{position:absolute;top:5.1%;left:5.5%;display:flex;align-items:center;gap:11px;font-size:26px;font-weight:600;letter-spacing:-.02em;color:#fff}
+.auth-monogram{display:grid;place-items:center;width:40px;height:40px;background:#121315;border-radius:10px;color:#f2b741;font:650 28px/1 Aptos,sans-serif}
+.auth-back{position:absolute;top:5.5%;left:43.5%;display:flex;align-items:center;gap:6px;min-height:32px;border:0;background:transparent;color:#ffda81;font-size:12px;font-weight:400;padding:4px 8px;border-radius:5px;cursor:pointer}.auth-back svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6}.auth-back:hover{background:#1d160d55}.auth-back:active{transform:scale(.97)}
+.auth-scene-copy{position:absolute;bottom:5.5%;left:5.5%;width:44%}
+.auth-scene-copy p{font-size:clamp(33px,3.4vw,55px);line-height:1.24;letter-spacing:-.035em;font-weight:400;margin:0 0 25px;color:white;text-wrap:balance}
+.auth-scene-copy .auth-slide-copy>span{display:block;color:#f1e7d8;font-size:clamp(13px,1.08vw,16px);line-height:1.7;max-width:550px}
+.auth-slide-dots{display:flex;align-items:center;gap:3px;margin-top:22px;height:26px}
+.auth-slide-dots button{position:relative;min-width:20px;min-height:26px;background:transparent;border:0;padding:0;cursor:pointer}
+.auth-slide-dots button::before{content:"";display:block;width:7px;height:7px;margin:auto;background:#cbbda6;border-radius:9px;transition:width .25s,background .25s}
+.auth-slide-dots button[aria-pressed="true"]{min-width:31px}.auth-slide-dots button[aria-pressed="true"]::before{width:28px;background:#eeb03c}.auth-slide-dots button:hover::before{background:#ffe2a2}
+.auth-gate .auth-content{position:relative;align-self:stretch;justify-self:stretch;display:flex;flex-direction:column;justify-content:center;width:auto;max-width:none;margin:18px 18px 18px 0;min-height:calc(100svh - 36px);padding:38px clamp(30px,4.2vw,64px);overflow:visible;animation:none;background:#fff;border-radius:20px}
+.auth-gate[data-mode="register"] .auth-content{padding:38px clamp(30px,4.2vw,64px)}
+.auth-form-shell{width:min(100%,336px);margin-inline:auto}
+.auth-gate[data-open="true"] .auth-content{animation:none}
+.auth-kicker{display:none}
+.auth-card h1{font-family:inherit;font-weight:600;font-size:26px;letter-spacing:-.035em;color:#08090a;line-height:1.25}
+.auth-note{font-size:12px;color:#656d76;line-height:1.7;margin:10px 0 26px}
+.auth-form{gap:15px}
+.auth-gate[data-mode="register"] :is(.auth-form,.auth-identity){gap:12px}
+.auth-gate[data-mode="register"] .auth-note{margin-bottom:24px}
+.auth-form label{font-size:12px;line-height:18px;color:#24292f;font-weight:500}
+.auth-form>label,.auth-identity>label{display:grid;gap:6px}
+.auth-password{gap:6px}
+.auth-form input{background:#f6f8fa;border:1px solid #d1d9e0;border-radius:6px;height:36px;min-height:36px;line-height:20px;padding:7px 10px;color:#1f2328;--control-accent:#0969da;box-shadow:inset 0 1px 0 #1f23280a;caret-color:#0969da;transition:background .16s,border-color .16s,box-shadow .16s;font-size:13px}
+.auth-form input::placeholder{color:#656d76}.auth-form input:hover{border-color:#8c959f}.auth-form input:focus{background:#fff;border-color:#0969da;box-shadow:none}
+.auth-password label span{color:#727272;font-size:11px}.auth-password input{padding-right:65px}
+.password-toggle{color:#57606a;font-size:11px;top:28px;right:4px;height:28px;min-height:28px;padding:3px 7px;font-weight:400}.password-toggle:hover{background:#e7edf3}
+.auth-form .button.primary{background:#151515;color:#f1bd57;border:1px solid #151515;border-radius:6px;min-height:38px;margin-top:8px;font-size:13px;font-weight:500;transition:background .18s,color .18s;box-shadow:none;scale:1;translate:none}
+.auth-form .button.primary:hover{background:#30271a;box-shadow:none}.auth-form .button.primary:active{background:#3a3020;scale:1;translate:none;box-shadow:none}
+.auth-tabs{display:flex;align-items:center;justify-content:center;gap:3px;background:transparent;border:0;border-radius:0;margin:24px 0 0;padding:18px 0 0;border-top:1px solid #f0f0f0}
+.auth-tabs::before{content:none}.auth-tabs>span{font-size:12px;color:#737373}.auth-tabs button{min-height:30px;background:transparent;border:0;color:#9b6709;font-weight:500;font-size:12px;padding:4px 3px;border-radius:4px}.auth-tabs button:hover{background:#faf1df;color:#704904}.auth-tabs button:active{transform:scale(.97)}
+.auth-gate[data-mode="login"] :is([data-auth-tab="login"],.auth-login-label),.auth-gate[data-mode="register"] :is([data-auth-tab="register"],.auth-signup-label){display:none}
+.auth-gate[data-mode="register"] .auth-tabs{margin:22px 0 0}
+.auth-form-footer{color:#777;font-size:11px;letter-spacing:.15em;text-align:center;margin:22px 0 0}
+.auth-gate .auth-close{position:fixed;right:29px;top:29px;background:#fff;border-color:#eee;color:#666;font-weight:300;width:30px;height:30px;font-size:20px}.auth-gate .auth-close:hover{background:#f7f2e8;color:#8c611d}
+.auth-error{color:#b52635;font-size:12px;line-height:1.6}
+.auth-card::selection{background:#efb544;color:#16110a}
+.auth-gate .auth-card :is(button,a,input):focus-visible{outline:2px solid #9d762e;outline-offset:3px}
+.auth-gate .auth-card input:focus-visible{outline:2px solid #0969da;outline-offset:-1px;box-shadow:none;border-color:#0969da}
+@media(prefers-reduced-motion:reduce){.auth-gate{scroll-behavior:auto}.auth-landing button,.auth-slide-dots button::before{transition:none}}
+.skyline-scroll{position:relative;height:245vh}
+.skyline-stage{position:sticky;top:0;min-height:680px;background:radial-gradient(ellipse at 50% 10%,#15284b,#040d20 78%)}
+.skyline-photo{filter:saturate(.9) brightness(.94)}
+.skyline-shade{background:linear-gradient(0deg,#041020dd,transparent 38%),linear-gradient(90deg,#06143125,transparent 35%)}
+.auth-landing .skyline-word{top:19%;font-size:13.2vw;color:#fff9;letter-spacing:-.055em}
+.tower-occluder{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;clip-path:polygon(47.3% 17%,52.6% 17%,53.1% 88%,46.9% 88%);filter:saturate(.9) brightness(.94);pointer-events:none}
+.landing-intro{left:5.8%;bottom:17%;max-width:490px}
+.landing-intro h1{font-size:clamp(40px,3.5vw,58px)}
+.skyline-window{inset:10% 17% 21%;border:8px solid #061024;box-shadow:0 0 0 60vw #081427,inset 0 0 22px #020718;opacity:0}
+.skyline-window i{top:0;bottom:0;left:33%;width:10px}.skyline-window i+i{left:66%}
+.landing-nav{position:fixed}
+.skyline-floor{position:absolute;left:0;right:0;bottom:0;height:22%;opacity:0;background:linear-gradient(170deg,#11203b,#030c20 65%);border-top:1px solid #71849e25;z-index:1;pointer-events:none}
+.skyline-floor i{position:absolute;bottom:20px;height:12px;background:#12223d;border-top:2px solid #edb9ac;box-shadow:0 -3px 13px #ffb7986b,0 10px 20px #0008;left:32%;right:32%;transform:perspective(400px) rotateX(30deg)}
+.skyline-floor i:nth-child(2){bottom:46px;left:36%;right:36%}.skyline-floor i:nth-child(3){bottom:70px;left:40%;right:40%}
+.skyline-person{position:absolute;bottom:20%;left:50%;translate:-50% 0;height:34vh;width:auto;max-height:360px;z-index:2;object-fit:contain;opacity:0;pointer-events:none;filter:brightness(.64) saturate(.75) drop-shadow(0 12px 10px #0008);transform-origin:50% 100%}
+.skyline-room-title{position:absolute;bottom:10%;left:25%;right:25%;text-align:center;opacity:0;z-index:2;pointer-events:none}
+.skyline-room-title span{font:10px/1 Aptos,sans-serif;letter-spacing:.23em;color:#c5d0e3}.skyline-room-title h2{font-size:25px;font-weight:400;color:#fff;letter-spacing:.04em;margin:16px 0}
+.skyline-room-cards{position:absolute;inset:0;pointer-events:none;z-index:3}
+.skyline-room-cards button{position:absolute;top:36%;width:235px;padding:10px 10px 18px;text-align:left;border:1px solid #fff;border-radius:18px;background:#fff;color:#203049;pointer-events:auto;opacity:0;box-shadow:0 15px 40px #0004}
+.skyline-room-cards button:first-child{left:4%}.skyline-room-cards button:last-child{right:4%}
+.skyline-room-cards img{height:125px;width:100%;object-fit:cover;border-radius:10px;margin-bottom:16px}
+.skyline-room-cards span{font-size:10px;display:block;color:#67768b;margin:0 8px 9px}.skyline-room-cards strong{font-weight:500;font-size:16px;display:block;margin:0 8px 24px}.skyline-room-cards b{font-size:11px;font-weight:500;margin:0 8px}
+.skyline-stage[data-room=true] .landing-intro{pointer-events:none}
+@media(max-height:790px){.auth-gate .auth-content,.auth-gate[data-mode="register"] .auth-content{padding-block:30px}.skyline-stage{min-height:680px}}
+
+/* The public threshold shares Cutora's bronze, ivory and blue-gold atmosphere. */
+.auth-landing .landing-intro h1{font-family:inherit;font-weight:400;letter-spacing:-.035em;font-size:clamp(39px,3.6vw,56px)}
+.auth-landing .skyline-word{color:#f9e4ba9c;font-size:12vw;font-weight:400;top:20%}
+.auth-landing .landing-login,.auth-landing .landing-primary{background:#eec88f;color:#162b39;border-color:#f9dcae;box-shadow:none}
+.auth-landing .landing-brand{font-family:inherit;font-weight:500}.auth-landing .landing-intro>p{color:#f3e7d6}
+.auth-landing .skyline-stage{background:#161d24}.auth-landing .skyline-window{border-color:#201f20;box-shadow:0 0 0 60vw #171e25,inset 0 0 22px #090d12}.auth-landing .skyline-window i{background:#201f20}
+.auth-landing .skyline-floor{background:linear-gradient(170deg,#3c332c,#141b25 65%)}.auth-landing .skyline-floor i{background:#3b3530;border-color:#eec286;box-shadow:0 -3px 13px #ffb75d55,0 10px 20px #0008}
+.auth-landing .skyline-room-cards button{background:#fff9ed;border-color:#efdaba}.auth-landing .skyline-room-title span{color:#d9bd96}
+

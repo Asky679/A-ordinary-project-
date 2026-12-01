@@ -1,0 +1,66 @@
+/* Golden coastal scene: photographic map and distinct rooms, no model renderer. */
+body[data-route="home"]{background:#0c2336;color:#f6f1e5;--focus:#dfb273}
+body[data-route="home"] #content{position:fixed;inset:0;max-width:none;padding:0;margin:0}
+body[data-route="home"] .bar,body[data-layer="cover"]:has(.gold-room) .bar{position:fixed;inset:0 0 auto;min-height:80px;padding:0 36px;background:linear-gradient(#101a1f99,transparent);border:0;box-shadow:none;color:#f5ead8;z-index:15;pointer-events:none}
+body[data-route="home"] .bar .wordmark strong,body[data-layer="cover"]:has(.gold-room) .bar .wordmark strong{font-family:inherit;font-size:24px;font-weight:500}
+body[data-route="home"] .bar :is(.quiet,.quick-nav summary),body[data-layer="cover"]:has(.gold-room) .bar :is(.quiet,.quick-nav summary,.map-home){border:1px solid #e8d2b44d;background:#1e231e66;backdrop-filter:blur(10px);border-radius:99px;font-size:12px;font-weight:400;min-height:36px;padding:7px 15px;box-shadow:none;color:#f8efdf}
+body[data-route="home"] .bar .auth-user,body[data-layer="cover"]:has(.gold-room) .bar .auth-user{color:#efe0c9}
+body[data-route="home"] .bar .brand-mark,body[data-layer="cover"]:has(.gold-room) .bar .brand-mark{color:#eac68c}
+.golden-city.city{height:100svh;min-height:650px;display:block;padding:0;overflow:hidden;background:#0a263e;color:#f4eadb;isolation:isolate}
+.city-map-world{position:absolute;left:50%;top:50%;width:max(100vw,177.69svh);height:max(100svh,56.28vw);transform:translate(-50%,-50%);z-index:1;pointer-events:none}
+.city-map-plane{position:absolute;inset:0;transform-origin:50% 50%;pointer-events:none}
+.city-map-art{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none}
+.city-map-reflections{position:absolute;inset:75% 0 0 45%;background:radial-gradient(ellipse at 50% 70%,#ffc56820,transparent 62%);mix-blend-mode:screen;animation:gold-water 6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes gold-water{to{opacity:.35;transform:translateX(2%)}}
+.golden-city .city-intro{position:absolute;top:113px;left:38px;z-index:3;width:310px;padding:0;background:none;border:0;box-shadow:none;pointer-events:none;animation:none;text-shadow:0 2px 12px #0b233b55}
+.golden-city .city-intro::before,.golden-city .city-intro::after{content:none}
+.golden-city .city-intro h1{font-family:inherit;font-size:clamp(34px,3.1vw,48px);font-weight:400;line-height:1.23;letter-spacing:-.035em;color:#fff4df;margin:0}
+.golden-city .city-intro p{font-size:13px;line-height:1.8;color:#ede0c9;margin-top:18px}
+.city-map-landmarks{position:absolute;inset:0;pointer-events:none}
+.golden-city .city-landmark{position:absolute;left:var(--map-x);top:var(--map-y);width:auto;height:auto;display:flex;flex-direction:column;align-items:center;gap:7px;transform:translate(-50%,-50%);pointer-events:auto;white-space:nowrap;color:#f6e7cd;filter:drop-shadow(0 4px 9px #09172755);padding:0;border:0;background:none;box-shadow:none;cursor:pointer}
+.golden-city .city-landmark::before{content:none}
+.map-beacon{display:grid;place-items:center;width:34px;height:34px;background:#172c3bdb;border:1px solid #e9cca68f;border-radius:50%;backdrop-filter:blur(8px);transition:background .2s,color .2s}
+.map-beacon svg{height:17px;width:17px;fill:none;stroke:currentColor;stroke-width:1.3}
+.map-label{display:flex;align-items:center;padding:5px 9px;background:#172735e8;border:1px solid #dfc7a445;border-radius:5px;backdrop-filter:blur(8px);font-size:11px;line-height:1.3;color:#fff0da}
+.golden-city .city-landmark:is(:hover,:focus-visible,[aria-expanded="true"]) .map-beacon{background:#ebc791;color:#253443;border-color:#f9ddae}
+.golden-city .city-landmark:focus-visible{outline:2px solid #f7d29a;outline-offset:5px;border-radius:5px}
+.city-place-card{position:absolute;width:min(249px,calc(100vw - 28px));padding:20px 22px 18px;background:#fbf5eaf2;color:#233443;border-radius:12px;backdrop-filter:blur(16px);box-shadow:0 8px 30px #091c3529;z-index:5}
+.city-place-close{position:absolute;top:8px;right:8px;display:grid;place-items:center;width:29px;height:29px;padding:0;border:0;border-radius:50%;background:none;color:#4b5357;font-size:20px;line-height:1;cursor:pointer}
+.city-place-close:hover{background:#e4d8c6;color:#233443}
+.city-place-card :is(button,a):focus-visible{outline:2px solid #855d31;outline-offset:3px}
+.city-place-card>span{font-size:11px;color:#675e51}.city-place-card h2{font-size:23px;font-weight:500;line-height:1.4;margin:8px 0 12px;color:#203546}.city-place-card p{font-size:12px;line-height:1.8;color:#5d605e;min-height:65px}
+.city-place-enter{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid #c6bcaa;color:#233f51;text-decoration:none;font-size:12px;font-weight:600}.city-place-enter b{font-size:17px;font-weight:400}.city-place-enter:hover{color:#8e5d1c}
+.golden-city .city-dock.golden-dock{position:absolute;left:36px;right:auto;bottom:29px;display:flex;gap:4px;padding:7px;background:#121e2aea;border:1px solid #dfc7a43d;border-radius:11px;backdrop-filter:blur(14px);z-index:4;width:auto;max-width:none;box-shadow:0 10px 25px #0b18292e}
+.golden-dock button{display:flex;align-items:center;gap:8px;border:0;border-radius:6px;padding:12px 14px;background:transparent;color:#ede3d2;min-height:42px;font-size:11px;font-weight:400;transition:background .2s,color .2s}
+.golden-dock button svg{height:17px;width:17px;fill:none;stroke:currentColor;stroke-width:1.35}.golden-dock button[aria-expanded="true"]{background:#e7be83;color:#233342}.golden-dock button:hover{background:#3d4647}.golden-dock button[aria-expanded="true"]:hover{background:#f1d1a1}
+.city-map-help{position:absolute;right:36px;bottom:104px;color:#f5dfbc;z-index:3;font-size:11px;pointer-events:none;text-shadow:0 1px 5px #071e2f}
+.city-continue{position:absolute;left:38px;top:302px;display:flex;align-items:center;gap:26px;padding:10px 16px;border-radius:99px;border:1px solid #e5caa678;background:#132b3cd9;color:#f8e9ce;backdrop-filter:blur(10px);text-decoration:none;font-size:12px;z-index:3}.city-continue:hover{background:#e8c38b;color:#1b3344}
+.city-arrival{position:absolute;inset:0;z-index:7;opacity:0;pointer-events:none;overflow:hidden;background:#152a32}.city-arrival img{width:100%;height:100%;object-fit:cover}.arrival-door{display:none;position:absolute;top:0;bottom:0;width:50%;background:linear-gradient(100deg,#283d3ba6,#9b703d5e);border-right:3px solid #c69b62;backdrop-filter:blur(5px)}.arrival-door:nth-of-type(1){left:0}.arrival-door:nth-of-type(2){right:0;border-left:3px solid #c69b62;border-right:0}.city-arrival[data-room="growth"] .arrival-door{display:block}
+.arrival-light{position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffc46a66,transparent);opacity:0;pointer-events:none}
+.city-travel-status{position:absolute;z-index:8;left:50%;bottom:80px;transform:translateX(-50%);padding:10px 20px;border-radius:99px;background:#122736dd;color:#f2ddbc;opacity:0;font-size:12px;pointer-events:none}
+.golden-city[data-entering] .city-travel-status{opacity:1}.golden-city[data-entering] :is(.city-intro,.city-place-card,.city-dock,.city-map-tools,.city-map-help,.city-continue,.city-map-landmarks){opacity:0;pointer-events:none;transition:opacity .2s}
+body[data-layer="cover"]:has(.gold-room) #content{max-width:none;padding:0;margin:0}
+.gold-room.room-stage{position:relative;isolation:isolate;height:100svh;min-height:650px;width:100%;padding:0;overflow:hidden;display:block;background:#152d30;color:#f7ecda}
+.gold-room-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none;z-index:-2}
+.gold-room-shade{position:absolute;inset:0;background:linear-gradient(90deg,#071c2470,transparent 42%),linear-gradient(0deg,#071a2177,transparent 19%);pointer-events:none;z-index:-1}
+.gold-room-intro{position:absolute;left:6.7%;top:28%;width:30%;max-width:390px}
+.gold-room-name{display:flex;align-items:center;gap:9px;color:#dfc59c;font-size:12px}.gold-room-name svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.2}
+.gold-room h1{font-family:inherit;color:#fcf0da;font-size:clamp(32px,3.05vw,47px);font-weight:400;line-height:1.3;letter-spacing:-.035em;margin:24px 0 22px}
+.gold-room-intro>p{font-size:13px;color:#d0c5b3;line-height:1.9}
+.gold-room-actions{display:flex;flex-direction:column;align-items:flex-start;gap:18px;margin-top:31px}
+.gold-room-primary{display:inline-flex;align-items:center;gap:28px;padding:11px 20px;border:1px solid #f0c989;border-radius:6px;background:#e8bf83;color:#20323f;font-size:12px;text-decoration:none;font-weight:500;transition:background .18s}
+.gold-room-primary:hover{background:#f5d5a5}.gold-room-secondary{font-size:12px;color:#e4cda8;text-decoration:none;line-height:1.8}.gold-room-secondary:hover{text-decoration:underline}
+.gold-room-point{position:absolute;left:var(--point-x);top:var(--point-y);transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:10px;text-decoration:none;color:#fff0d7;z-index:3}
+.gold-room-point>span{display:grid;place-items:center;width:32px;height:32px;border:1px solid #edcf9c;background:#1c2e34af;backdrop-filter:blur(8px);border-radius:50%;font-size:17px}.gold-room-point b{padding:6px 10px;background:#162b34df;border:1px solid #e5c08a55;border-radius:5px;font-size:11px;font-weight:400;white-space:nowrap}.gold-room-point:hover>span{background:#ebc791;color:#243544}.gold-room-point:focus-visible{outline:2px solid #ecc487;outline-offset:5px;border-radius:6px}
+.gold-room-footer{position:absolute;left:6.7%;right:4%;bottom:28px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#cdbb9f}.gold-room-footer>span:nth-child(2){font:10px/1.6 Aptos,sans-serif;letter-spacing:.2em}.gold-room-footer a{text-decoration:none;color:#ebd1a9}
+.gold-growth-stats{display:flex;flex-wrap:wrap;gap:20px 28px;margin-top:25px;padding-top:18px;border-top:1px solid #e5c08a44}.gold-growth-stats>a{display:flex;flex-direction:column;text-decoration:none;color:#f6d8a4;gap:3px}.gold-growth-stats strong{font:400 25px/1.4 Aptos,sans-serif;font-variant-numeric:tabular-nums}.gold-growth-stats span{font-size:11px;color:#d2c9b7}.gold-growth-stats p{font-size:11px;line-height:1.8;flex-basis:100%;color:#d2c9b7;margin-top:-5px}
+.gold-room[data-room="growth"] .gold-room-intro{top:21%}.gold-room[data-room="growth"] h1{margin-block:17px}
+.no-motion .city-map-reflections,.auth-locked .city-map-reflections{animation:none}
+@media(max-width:1150px){.golden-dock button{padding-inline:9px;gap:6px}.golden-city .city-intro{left:26px}.city-continue{left:26px}.city-place-card{width:min(224px,calc(100vw - 28px));padding:18px}.golden-city .city-dock.golden-dock{left:25px}.city-map-tools,.city-map-help{right:25px}.gold-room-intro{left:5%;width:31%}.gold-room h1{font-size:33px}}
+@media(max-height:750px){.city-place-card{padding:16px 20px}.city-place-card p{min-height:43px}.city-place-card h2{font-size:21px;margin-block:7px}.city-place-enter{margin-top:10px;padding-top:9px}.gold-room-intro{top:23%}.gold-room h1{font-size:34px;margin-block:17px}.gold-room-actions{margin-top:22px;gap:15px}.gold-room[data-room="growth"] .gold-room-intro{top:17%}.gold-growth-stats{margin-top:18px;gap:10px 25px}}
+@media(prefers-reduced-motion:reduce){.golden-city *,.gold-room *{animation:none!important;transition:none!important}}
+
+body[data-layer="cover"]:has(.gold-room) .bar :is(.brand-mark,.wordmark small){color:#e4c798}
+body[data-layer="cover"]:has(.gold-room) .bar #motion{background:#1e231e66;color:#f8efdf;border:1px solid #e8d2b44d;border-radius:99px}
+
+.city-arrival video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.city-skip-entry{position:absolute;right:35px;bottom:35px;z-index:9;border:1px solid #e8d2b47d;background:#182a32d9;color:#f7e4c5;border-radius:6px;padding:9px 15px;font-size:12px}

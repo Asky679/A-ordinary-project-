@@ -9,7 +9,10 @@ if (Test-Path -LiteralPath $envFile) {
         $line = $_.Trim()
         if ($line -and -not $line.StartsWith("#") -and $line.Contains("=")) {
             $parts = $line.Split("=", 2)
-            [Environment]::SetEnvironmentVariable($parts[0].Trim(), $parts[1].Trim(), "Process")
+            $name = $parts[0].Trim()
+            if ($null -eq [Environment]::GetEnvironmentVariable($name, "Process")) {
+                [Environment]::SetEnvironmentVariable($name, $parts[1].Trim(), "Process")
+            }
         }
     }
 }

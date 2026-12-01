@@ -1,0 +1,21 @@
+{
+  "name": "wayforward-ui-registry",
+  "private": true,
+  "scripts": {
+    "build:ui": "npm run build:ui-js && npm run build:ui-css",
+    "build:ui-js": "esbuild ui-registry/mount.jsx --bundle --minify --format=esm --legal-comments=eof --outfile=src/main/resources/static/atelier/vendor/registry-ui.js",
+    "build:ui-css": "tailwindcss --input ui-registry/spotlight.css --minify --output src/main/resources/static/atelier/vendor/registry-ui.css"
+  },
+  "dependencies": {
+    "clsx": "2.1.1",
+    "motion": "^12.43.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "esbuild": "0.28.2",
+    "tailwindcss": "4.3.5"
+  }
+}

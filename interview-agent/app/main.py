@@ -9,7 +9,7 @@ from .graph import InterviewAgent
 from .job_graph import JobRecommendationAgent
 from .job_tools import api_authorization as job_api_authorization
 from .match_graph import MatchAgent
-from .tools import set_context
+from .tools import get_context, set_context
 
 app = FastAPI(title="CareerNav LangGraph Agent Service", version="1.1.0")
 agent = InterviewAgent()
@@ -32,11 +32,25 @@ class StartRequest(BaseModel):
 
 class AnswerRequest(BaseModel):
     answer: str
+    expectedRound: int | None = None
     interviewMode: str | None = None
     resume: dict[str, Any] | None = None
     job: dict[str, Any] | None = None
     projectEvidence: dict[str, Any] | None = None
     jobBlueprint: dict[str, Any] | None = None
+
+
+class UndoRequest(BaseModel):
+    expectedRound: int | None = None
+    expectedDone: bool | None = None
+
+
+def ensure_interview_state(context: dict[str, Any], expected_round: int | None, expected_done: bool) -> None:
+    if expected_round is None:
+        return
+    if (not context.get("interview_plan") or context.get("round") != expected_round
+            or bool(context.get("done")) != expected_done):
+        raise HTTPException(status_code=409, detail="interview state does not match the saved round")
 
 
 class JobAgentRequest(BaseModel):
@@ -76,13 +90,9 @@ def start(request: StartRequest) -> dict[str, Any]:
 def answer(session_id: str, request: AnswerRequest) -> dict[str, Any]:
     if not request.answer.strip():
         raise HTTPException(status_code=400, detail="answer cannot be empty")
+    current = get_context(session_id)
+    ensure_interview_state(current, request.expectedRound, False)
     if request.interviewMode or request.resume or request.job or request.projectEvidence or request.jobBlueprint:
-        current = {}
-        try:
-            from .tools import get_context
-            current = get_context(session_id)
-        except Exception:
-            current = {}
         current.update({
             "interview_mode": request.interviewMode or current.get("interview_mode") or "综合面",
             "resume": request.resume or current.get("resume") or {},
@@ -95,7 +105,9 @@ def answer(session_id: str, request: AnswerRequest) -> dict[str, Any]:
 
 
 @app.post("/v1/interviews/{session_id}/undo")
-def undo(session_id: str) -> dict[str, Any]:
+def undo(session_id: str, request: UndoRequest | None = None) -> dict[str, Any]:
+    if request is not None:
+        ensure_interview_state(get_context(session_id), request.expectedRound, bool(request.expectedDone))
     try:
         return agent.undo(session_id)
     except ValueError as exc:

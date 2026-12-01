@@ -1,7 +1,10 @@
 import { request, params, download } from './api.js';
-import { $, $$, esc, text, date, chips, empty, error, options, link, notify, task, showDialog } from './ui.js';
-import { learning } from './practice.js';
+import { $, $$, esc, text, date, chips, empty, error, options, link, notify, task, showDialog, confirmAction } from './ui.js';
+import { learning } from './practice.js?v=growth-archive-1';
 import { filterDemo, dataKindLabel } from './auth.js';
+import { harborMotionEnabled, playHarborSequence, turnHarborPaper } from './harbor-motion.js';
+import { activeResumeId, rememberResume, renderResumeGallery, showResumeGallery } from './resume-choice.js';
+import { resumeBookshelf, rememberBookTone } from './resume-bookshelf.js?v=6';
 
 const profile = [
   ['ownerName','姓名','text',true],['targetRole','目标岗位','text',true],['city','城市'],
@@ -52,26 +55,94 @@ function getDraft(form) {
   return data;
 }
 
-export function studio(root, signal, query) {
-  if (query.has('library')) return library(root,signal);
+export async function studio(root, signal, query) {
+  if (query.has('library')) return resumeBookshelf(root,signal);
   const requestedResume = query.get('resume');
+  root.innerHTML = `<div class="workspace">${empty('正在打开简历档案')}</div>`;
+  const items = filterDemo(await request('/resumes',{signal}));
+  if (signal.aborted) return;
+  const selected = query.has('new') ? null : items.find(item=>String(item.id)===(requestedResume || activeResumeId()));
+  if (items.length && !selected && !query.has('new')) {
+    root.innerHTML = '<div class="workspace archive-entry"><h2 tabindex="-1">选一份简历，开始准备</h2><div></div></div>';
+    $('.archive-entry > h2',root).focus({preventScroll:true});
+    renderResumeGallery($('.archive-entry > div',root),items,'',{
+      onSelect(item) {
+        rememberResume(item.id);
+        history.replaceState(history.state,'','#studio?work=1');
+        openEditor(root,signal,items,item,query.get('chapter'));
+        $('#resume-form input',root)?.focus({preventScroll:true});
+      },
+      onNew() { openEditor(root,signal,items); $('#resume-form input',root)?.focus({preventScroll:true}); }
+    });
+    return;
+  }
+  if (selected && requestedResume) rememberResume(selected.id);
+  openEditor(root,signal,items,selected,query.get('chapter'));
+}
+
+function openEditor(root, signal, items, selected, initialChapter) {
+  const requestedCover=new URLSearchParams(location.hash.split('?')[1]).get('cover');
+  saved = items;
+  currentId = selected ? String(selected.id) : '';
+  draft = selected || {};
+  let activeChapter = sections.some(([key])=>key===initialChapter) ? initialChapter : 'profile';
+  let dirty = false;
   root.innerHTML = `
-    <section class="workspace studio-layout">
-      <div class="panel">
+    <section class="workspace studio-layout computer-desk" aria-label="窗边简历文档编辑台">
+      <div class="computer-room-view" aria-hidden="true"><img src="/atelier/visuals/studio-seated-view-v1.png" alt="" fetchpriority="high"></div>
+      <div class="computer-monitor"><div class="computer-screen">
+      <div class="panel studio-editor-panel">
+        <header class="document-titlebar"><span class="document-app-icon" aria-hidden="true">W</span><strong id="document-title">我的简历</strong><span class="document-file-kind">简历文档</span><nav class="document-window-nav" aria-label="离开电脑"><a href="#home">城市地图</a><a href="#studio" class="document-room-back">离开电脑 ↗</a></nav></header>
         <div class="studio-toolbar">
-          <div class="split"><label>当前简历<select id="resume-archive"><option value="">新简历</option></select></label>${link('studio?work=1&library=1','简历仓库','quiet')}<button class="quiet" id="import-resume" type="button">导入文件 ↗</button></div>
-          <div class="paper-tools" id="resume-tools" aria-label="简历工具"></div>
+          <div class="studio-topbar">
+            <button class="quiet studio-current" id="resume-archive" type="button">选择简历</button>
+            <button class="quiet" id="import-resume" type="button">导入</button>
+            <details class="studio-menu"><summary>简历工具</summary><div class="paper-tools" id="resume-tools"></div></details>
+            <button class="quiet" id="studio-open-proof" type="button" aria-haspopup="dialog" aria-controls="studio-proof-drawer">看校样</button>
+            <button class="button primary" id="resume-save" type="submit" form="resume-form">保存简历</button>
+            <span class="studio-save-status" role="status"></span>
+            <a class="studio-next" id="studio-next" href="#jobs?work=1" hidden>查看匹配岗位 →</a>
+          </div>
         </div>
-        <nav class="studio-index" aria-label="简历章节">${sections.map(([key,label])=>`<button type="button" data-jump="${key}">${label}</button>`).join('')}</nav>
-        <div id="resume-editor"></div>
+        <div class="studio-edit-grid">
+          <nav class="studio-index" aria-label="简历章节"><div class="document-nav-heading">导航<span>文档章节</span></div>${sections.map(([key,label],i)=>`<button type="button" data-jump="${key}" aria-controls="chapter-${key}"><span class="chapter-number">${String(i+1).padStart(2,'0')}</span><span>${label}</span><i class="chapter-filled" aria-hidden="true"></i></button>`).join('')}<p class="document-nav-note">从一段真实经历开始，<br>慢慢写清你的可能。</p></nav>
+          <div class="document-canvas" tabindex="-1" aria-label="可编辑的简历文档"><div class="document-ruler" aria-hidden="true"><span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12</span><span>14</span><span>16</span></div><div id="resume-editor"></div><p class="document-page-end">文档结束 · 每次修改后记得保存</p></div>
+        </div>
+        <footer class="document-statusbar"><span id="document-current-chapter">个人资料</span><span id="document-completion"></span><span>中文 · A4 文档</span></footer>
       </div>
-      <aside aria-label="简历预览" id="studio-preview" tabindex="-1"><div class="paper-format" role="group" aria-label="预览版式">
+      <aside aria-labelledby="studio-preview-title" id="studio-preview" tabindex="-1"><div class="proof-view-label"><h2 id="studio-preview-title">实时校样</h2><span aria-hidden="true">A4</span></div><div class="paper-format" role="group" aria-label="预览版式">
       <button class="quiet" type="button" data-format="editorial">简洁</button><button class="quiet" type="button" data-format="formal">正式</button><button class="quiet" type="button" data-format="english">英文标题</button>
       </div><div class="paper" id="resume-paper"></div></aside>
+      <dialog id="studio-proof-drawer" aria-labelledby="studio-preview-title"><button class="quiet" type="button" id="studio-close-proof">关闭校样</button></dialog>
+      </div></div>
     </section>`;
+  // Keep the same navigation control, now inside the computer's software chrome.
+  const quickNav = $('.quick-nav');
+  if (quickNav) {
+    const origin = document.createComment('document navigation return point');
+    quickNav.before(origin);
+    $('.document-window-nav',root).prepend(quickNav);
+    signal.addEventListener('abort',()=>origin.replaceWith(quickNav),{once:true});
+  }
   const select = $('#resume-archive',root), editor = $('#resume-editor',root);
-  const paper = $('#resume-paper',root), tools = $('#resume-tools',root);
+  const paper = $('#resume-paper',root), tools = $('#resume-tools',root), save = $('#resume-save',root);
   const previewPane = $('#studio-preview',root), index = $('.studio-index',root);
+  const canvas = $('.document-canvas',root);
+  signal.addEventListener('abort',()=>globalThis.gsap?.killTweensOf([previewPane,canvas]),{once:true});
+  const drawer = $('#studio-proof-drawer',root), openProof = $('#studio-open-proof',root);
+  const closeProof = $('#studio-close-proof',root);
+  openProof.addEventListener('click',()=>{
+    drawer.append(previewPane);
+    drawer.showModal();
+    closeProof.focus({preventScroll:true});
+    markPreview();
+    playHarborSequence(drawer,timeline=>timeline.from(drawer,{x:42,opacity:.55,duration:.32}),signal);
+  },{signal});
+  closeProof.addEventListener('click',()=>drawer.close(),{signal});
+  drawer.addEventListener('close',()=>{
+    drawer.before(previewPane);
+    openProof.focus({preventScroll:true});
+  },{signal});
   let format = 'editorial';
   try { format = localStorage.getItem('atelier-resume-format') || format; } catch {}
   const formats = $$('[data-format]',previewPane);
@@ -81,28 +152,80 @@ export function studio(root, signal, query) {
   }
   function heading(cn,en) { return format==='english' ? en : cn; }
   for (const button of formats) button.onclick = ()=>{
+    if (format === button.dataset.format) return;
     format = button.dataset.format;
     try { localStorage.setItem('atelier-resume-format',format); } catch {}
     syncFormat();
     preview(draft);
+    turnHarborPaper(paper,signal);
   };
   syncFormat();
 
+  function showChapter(key) {
+    activeChapter = key;
+    for (const button of $$('[data-jump]',index)) {
+      if (button.dataset.jump === key) button.setAttribute('aria-current','location');
+      else button.removeAttribute('aria-current');
+    }
+    $('#document-current-chapter',root).textContent = sections.find(([id])=>id===key)?.[1] || '';
+  }
+  function jumpToChapter(key, moveFocus = true) {
+    const section = $(`[data-edit="${key}"]`,editor);
+    if (!section) return;
+    showChapter(key);
+    if (section.tagName === 'DETAILS') section.open = true;
+    const target = Math.max(0,canvas.scrollTop + section.getBoundingClientRect().top-canvas.getBoundingClientRect().top-30);
+    if (harborMotionEnabled()) gsap.to(canvas,{scrollTop:target,duration:.38,ease:'power2.out',overwrite:'auto'});
+    else canvas.scrollTop = target;
+    const control = $('input, textarea',section) || $('button',section) || section;
+    if (moveFocus) control.focus({preventScroll:true});
+    const marked = markPreview(control);
+    if (moveFocus && marked && previewPane.offsetWidth) {
+      playHarborSequence(paper,timeline=>timeline.fromTo(marked,
+        {backgroundColor:'#edd39a'},{backgroundColor:'#f7e8c9',duration:.52}),signal);
+    }
+  }
   index.addEventListener('click',event=>{
     const button = event.target.closest('[data-jump]');
-    if (!button) return;
-    const section = $(`[data-edit="${button.dataset.jump}"]`,editor);
-    if (section.tagName === 'DETAILS') section.open = true;
-    $('input, textarea, button',section)?.focus({preventScroll:true});
-    section.scrollIntoView({block:'start'});
-  });
-  editor.addEventListener('focusin',event=>markPreview(event.target));
+    if (button) jumpToChapter(button.dataset.jump);
+  },{signal});
+  editor.addEventListener('focusin',event=>{
+    const section = event.target.closest('[data-edit]');
+    if (section) showChapter(section.dataset.edit);
+    markPreview(event.target);
+  },{signal});
+  canvas.addEventListener('scroll',()=>{
+    const top = canvas.getBoundingClientRect().top;
+    const chapters = $$('[data-edit]',editor);
+    const nearest = canvas.scrollTop+canvas.clientHeight >= canvas.scrollHeight-4 ? chapters.at(-1) :
+      chapters.findLast(node=>node.getBoundingClientRect().top <= top+80) || chapters[0];
+    if (nearest) showChapter(nearest.dataset.edit);
+  },{signal,passive:true});
+
+  function syncDocument() {
+    const filled = {
+      profile:profile.some(([key])=>draft[key]), school:school.some(([key])=>draft[key]),
+      skills:Boolean(draft.skills?.length), projects:draft.projects?.some(row=>Object.values(row).some(Boolean)),
+      experiences:draft.experiences?.some(row=>Object.values(row).some(Boolean)), selfEvaluation:Boolean(draft.selfEvaluation)
+    };
+    for (const button of $$('[data-jump]',index)) {
+      button.dataset.filled = String(Boolean(filled[button.dataset.jump]));
+      button.setAttribute('aria-label',`${sections.find(([key])=>key===button.dataset.jump)[1]}${filled[button.dataset.jump]?'，已有内容':'，待填写'}`);
+    }
+    $('#document-completion',root).textContent = `${Object.values(filled).filter(Boolean).length} / ${sections.length} 个章节已填写`;
+    $('#document-title',root).textContent = draft.ownerName ? `${draft.ownerName}的简历` : '我的第一份简历';
+  }
 
   function refreshSelect(){
-    select.innerHTML = '<option value="">新简历</option>'+options(saved,currentId,item=>item.ownerName+' · '+item.targetRole);
+    const item = saved.find(row=>String(row.id)===currentId);
+    const next = $('#studio-next',root);
+    next.hidden = !item;
+    if (item) next.href = '#jobs?work=1&resumeId='+encodeURIComponent(item.id);
+    select.textContent = item ? item.targetRole || item.ownerName || '当前简历' : '新简历';
+    select.setAttribute('aria-label',`切换简历，当前为${select.textContent}`);
   }
   function markPreview(control) {
-    const section = control?.closest('[data-edit]')?.dataset.edit;
+    const section = control?.closest('[data-edit]')?.dataset.edit || activeChapter;
     const fieldset = control?.closest('.group');
     const match = fieldset && /^(\w+)\.(\d+)\./.exec(control.name || $('input',fieldset)?.name || '');
     for (const button of $$('[data-jump]',index)) {
@@ -112,11 +235,14 @@ export function studio(root, signal, query) {
     const key = match ? match[1]+'.'+match[2] : section;
     for (const node of $$('[data-paper]',paper)) node.toggleAttribute('data-editing',node.dataset.paper === key);
     const active = $('[data-editing]',paper);
-    if (!active || previewPane.clientHeight >= previewPane.scrollHeight) return;
+    if (!active || previewPane.clientHeight >= previewPane.scrollHeight) return active;
     const region = previewPane.getBoundingClientRect(), bounds = active.getBoundingClientRect();
     if (bounds.bottom > region.bottom || bounds.top < region.top) {
-      previewPane.scrollTop += bounds.top-region.top-20;
+      const target = previewPane.scrollTop + bounds.top-region.top-100;
+      if (harborMotionEnabled()) gsap.to(previewPane,{scrollTop:target,duration:.36,ease:'power2.out',overwrite:'auto'});
+      else previewPane.scrollTop = target;
     }
+    return active;
   }
 
   function preview(data, control){
@@ -127,45 +253,67 @@ export function studio(root, signal, query) {
       ${data.projects?.length?`<section class="paper-block" data-paper="projects"><h3>${heading('项目经历','Projects')}</h3>${data.projects.map((item,i)=>`<div class="paper-block" data-paper="projects.${i}"><h4>${text(item.name,'待填写项目名称')}</h4><small>${[item.role,item.techStack].filter(Boolean).map(esc).join(' · ')}</small><p>${esc(item.description)}</p><p>${esc(item.highlight)}</p></div>`).join('')}</section>`:''}
       ${data.experiences?.length?`<section class="paper-block" data-paper="experiences"><h3>${heading('工作与实习','Experience')}</h3>${data.experiences.map((item,i)=>`<div class="paper-block" data-paper="experiences.${i}"><h4>${[item.company,item.position,item.period].filter(Boolean).map(esc).join(' · ') || '待填写工作或实习'}</h4><p>${esc(item.description)}</p><p>${esc(item.achievement)}</p></div>`).join('')}</section>`:''}
       ${data.selfEvaluation?`<section class="paper-block" data-paper="selfEvaluation"><h3>${heading('个人概述','Profile')}</h3><p>${esc(data.selfEvaluation)}</p></section>`:''}`;
+    for (const [key,label] of sections) {
+      if (!$('[data-paper="'+key+'"]',paper)) {
+        paper.insertAdjacentHTML('beforeend',`<section class="paper-block paper-unfilled" data-paper="${key}"><h3>${label}</h3><p>等待填写</p><i aria-hidden="true"></i><i aria-hidden="true"></i></section>`);
+      }
+    }
+    for (const [key] of sections) paper.append($('[data-paper="'+key+'"]',paper));
     markPreview(control);
+    syncDocument();
   }
   function render(){
     editor.innerHTML = `<form class="flow" id="resume-form">
-      <section data-edit="profile"><h2>个人资料</h2><div class="fields">${profile.map(spec=>field(spec,draft)).join('')}</div></section>
-      <details class="disclosure" data-edit="school" ${draft.school?'open':''}><summary>教育背景</summary><div class="fields">${school.map(spec=>field(spec,draft)).join('')}</div></details>
-      <section data-edit="skills">${field(['skills','技能（用逗号分隔）'],{skills:(draft.skills || []).join('，')})}</section>
-      <section data-edit="projects">${group('projects',draft.projects)}</section>
-      <section data-edit="experiences">${group('experiences',draft.experiences)}</section>
-      <section data-edit="selfEvaluation">${field(['selfEvaluation','个人概述','textarea'],draft)}</section>
-      <button class="button primary" type="submit">保存简历</button>
+      <header class="document-paper-heading"><span>CURRICULUM VITAE</span><h2>个人简历</h2><p>让每一段经历，都有清楚的表达。</p></header>
+      <section data-edit="profile" id="chapter-profile"><h2>个人资料</h2><div class="fields">${profile.map(spec=>field(spec,draft)).join('')}</div></section>
+      <section data-edit="school" id="chapter-school"><h2>教育背景</h2><div class="fields">${school.slice(0,4).map(spec=>field(spec,draft)).join('')}</div><details class="document-more-education"><summary>补充学籍与院系信息</summary><div class="fields">${school.slice(4).map(spec=>field(spec,draft)).join('')}</div></details></section>
+      <section data-edit="skills" id="chapter-skills"><h2>技能</h2>${field(['skills','掌握的技能 · 用逗号分隔'],{skills:(draft.skills || []).join('，')})}</section>
+      <section data-edit="projects" id="chapter-projects">${group('projects',draft.projects)}</section>
+      <section data-edit="experiences" id="chapter-experiences">${group('experiences',draft.experiences)}</section>
+      <section data-edit="selfEvaluation" id="chapter-selfEvaluation"><h2>个人概述</h2>${field(['selfEvaluation','用几句话，介绍你的优势与方向','textarea'],draft)}</section>
     </form>`;
     const form = $('form',editor);
+    showChapter(activeChapter);
+    $('.studio-save-status',root).textContent = dirty ? '有未保存修改' : '';
+    function markDraft() {
+      dirty = true;
+      $('.studio-save-status',root).textContent = '有未保存修改';
+    }
     form.addEventListener('input',event=>{
+      markDraft();
       draft=getDraft(form);
       preview(draft,event.target);
     });
     $$('[data-add]',form).forEach(button=>button.addEventListener('click',()=>{
+      markDraft();
       draft=getDraft(form);
       (draft[button.dataset.add] ||= []).push({});
       render();
       const inputs=$$(`[name^="${button.dataset.add}."]`,editor);
       inputs.at(-(groups[button.dataset.add].fields.length))?.focus();
     }));
-    $$('[data-remove]',form).forEach(button=>button.addEventListener('click',()=>{
+    $$('[data-remove]',form).forEach(button=>button.addEventListener('click',async()=>{
+      if (!await confirmAction('移除这段经历？保存简历后会写入这项修改。') || signal.aborted) return;
+      markDraft();
       draft=getDraft(form);
       const [key,index]=button.dataset.remove.split(':');
       draft[key].splice(Number(index),1);
       render();
     }));
-    form.addEventListener('submit',task($('[type=submit]',form),async()=>{
+    form.addEventListener('submit',task(save,async()=>{
       const submitted=getDraft(form), id=currentId;
-      const item=await request('/resumes'+(id?'/'+id:''),{method:id?'PUT':'POST',data:submitted});
+      $('.studio-save-status',root).textContent = '正在保存…';
+      const item=await request('/resumes'+(id?'/'+id:''),{method:id?'PUT':'POST',data:submitted,signal});
+      if (signal.aborted) return;
       saved=[item,...saved.filter(entry=>entry.id!==item.id)];
       if(currentId===id) {
         currentId=String(item.id);
+        rememberResume(item.id);
+        if(!id&&requestedCover)rememberBookTone(item.id,requestedCover);
+        if (!id) history.replaceState(history.state,'','#studio?work=1');
         if(JSON.stringify(getDraft(form))===JSON.stringify(submitted)) {
-          draft=item;
-          render();
+          dirty=false;
+          $('.studio-save-status',root).textContent = '已保存';
         }
       }
       refreshSelect();
@@ -176,13 +324,25 @@ export function studio(root, signal, query) {
         );
       }
       notify('简历已保存。');
+    },cause=>{
+      $('.studio-save-status',root).textContent = '保存失败，草稿仍在';
+      notify(cause.message,true);
     }));
+    form.addEventListener('invalid',event=>{
+      event.target.closest('details')?.setAttribute('open','');
+      const key = event.target.closest('[data-edit]')?.dataset.edit;
+      if (key && event.target.matches(':invalid') && !$('.studio-save-status',root).dataset.validation) {
+        $('.studio-save-status',root).dataset.validation = 'active';
+        queueMicrotask(()=>delete $('.studio-save-status',root).dataset.validation);
+        jumpToChapter(key,false);
+      }
+    },true);
     preview(draft);
     renderTools();
   }
 
   function renderTools() {
-    tools.innerHTML = `<button type="button" class="quiet studio-preview-action" data-tool="preview">预览简历 ↓</button>
+    tools.innerHTML = `${link('studio?work=1&library=1','简历仓库','quiet')}
       <button type="button" class="quiet" data-tool="ats">ATS 检查</button>
       <button type="button" class="quiet" data-tool="education">上传学历证明</button>`+
       (currentId? `<a class="quiet" href="/api/resumes/${esc(currentId)}/pdf" download>导出 PDF</a>
@@ -191,11 +351,9 @@ export function studio(root, signal, query) {
       <button type="button" class="quiet" data-tool="locks">事实保护</button>`:'');
     $$('[data-tool]',tools).forEach(button=>button.addEventListener('click',task(button,async()=>{
       const id=currentId;
-      if(button.dataset.tool==='preview') {
-        const preview = $('#studio-preview',root);
-        preview.scrollIntoView({block:'start'});
-        preview.focus({preventScroll:true});
-      }
+      const menu = tools.closest('details');
+      menu.open = false;
+      $('summary',menu).focus({preventScroll:true});
       if(button.dataset.tool==='ats') openAts();
       if(button.dataset.tool==='versions') await versions(id,()=>{
         request('/resumes/'+id).then(item=>{
@@ -212,6 +370,8 @@ export function studio(root, signal, query) {
         await education(id,values=>{
           if (currentId!==id) return;
           draft={...draft,...values};
+          dirty=true;
+          activeChapter='school';
           render();
           $('#dialog').close();
           const section = $('[data-edit="school"]',editor);
@@ -230,6 +390,8 @@ export function studio(root, signal, query) {
           if (projectIndex===undefined) projectIndex = projects.length;
           const entry = projects[projectIndex] ||= {};
           entry[key] = value;
+          dirty=true;
+          activeChapter='projects';
           if (!entry.description && !entry.highlight) {
             projects.splice(projectIndex,1);
             projectIndex = undefined;
@@ -244,15 +406,45 @@ export function studio(root, signal, query) {
     })));
   }
 
-  select.addEventListener('change',()=>{
-    const item=saved.find(row=>String(row.id)===select.value);
-    currentId=select.value;
-    draft=item || {};
-    render();
+  select.addEventListener('click',async()=>{
+    if (save.disabled || (dirty && !await confirmAction('当前简历有未保存修改。继续切换会丢弃这些修改。'))) return;
+    if (signal.aborted) return;
+    const open = item=>{
+      if (item && currentId===String(item.id)) return;
+      if (item) rememberResume(item.id);
+      history.replaceState(history.state,'',item ? '#studio?work=1' : '#studio?work=1&new=1');
+      currentId = item ? String(item.id) : '';
+      draft = item || {};
+      dirty = false;
+      activeChapter = 'profile';
+      refreshSelect();
+      render();
+      select.focus({preventScroll:true});
+    };
+    showResumeGallery(saved,currentId,{onSelect:open,onNew:()=>open(null)});
+  });
+  $('#studio-next',root).addEventListener('click',async event=>{
+    if (!dirty && !save.disabled) return;
+    event.preventDefault();
+    if (save.disabled) return;
+    const destination = event.currentTarget.hash;
+    if (await confirmAction('简历还有未保存修改。继续查看已保存版本的岗位匹配？') && !signal.aborted) location.hash = destination;
   });
   $('#import-resume',root).addEventListener('click',()=>{
-    const dialog=showDialog('导入简历',`<form class="flow"><label>选择 PDF、DOCX 或图片<input type="file" name="file" accept=".pdf,.docx,.txt,image/*" required></label><label>图片或扫描件的文字（可选）<textarea name="extractedText" rows="3" placeholder="可粘贴已识别的文字"></textarea></label><button class="button primary">解析文件</button></form><div class="stack" id="import-result"></div>`);
+    const dialog=showDialog('导入简历',`<p class="document-import-note">从已有文档继续写。解析后先预览，确认后才填入新草稿。</p><form class="flow document-import-form"><label class="document-file-picker"><span class="document-file-icon" aria-hidden="true">↥</span><strong>选择一份简历文件</strong><span>支持 PDF、DOCX、TXT 或图片</span><input type="file" name="file" accept=".pdf,.docx,.txt,image/*" required></label><details class="document-import-extra"><summary>图片或扫描件已有识别文字？</summary><label>补充识别文字（选填）<textarea name="extractedText" rows="3" placeholder="粘贴已有文字，帮助核对识别结果"></textarea></label></details><button class="button primary">解析文件</button></form><div class="stack" id="import-result" aria-live="polite"></div>`);
+    const importWindow = dialog.closest('dialog');
+    importWindow.classList.add('document-import-window');
+    importWindow.addEventListener('close',()=>{
+      importWindow.classList.remove('document-import-window');
+      if (!signal.aborted) $('#import-resume',root).focus({preventScroll:true});
+    },{once:true});
     const form=$('form',dialog);
+    const fileControl = $('[type=file]',form);
+    fileControl.addEventListener('change',()=>{
+      const file = fileControl.files?.[0];
+      $('.document-file-picker strong',form).textContent = file?.name || '选择一份简历文件';
+      $('.document-file-picker > span:not(.document-file-icon)',form).textContent = file ? `${(file.size/1024).toFixed(1)} KB · 可重新选择文件` : '支持 PDF、DOCX、TXT 或图片';
+    });
     form.addEventListener('submit',task($('button',form),async()=>{
       const payload=new FormData(form);
       const file=payload.get('file');
@@ -262,63 +454,31 @@ export function studio(root, signal, query) {
       } else if(payload.get('extractedText')) {
         payload.set('extractionMethod','CLIENT_TEXT');
       }
-      const parsed=await request('/resumes/import',{method:'POST',data:payload});
+      let parsed;
+      try {
+        parsed=await request('/resumes/import',{method:'POST',data:payload,signal});
+      } catch (cause) {
+        if (!/\.pdf$/i.test(file?.name || '') || payload.get('extractedText') ||
+            cause.status !== 400 || !cause.message.startsWith('没有识别到足够的简历文字')) throw cause;
+        const result = $('#import-result',dialog);
+        payload.set('extractedText',await recognizeScannedPdf(file,signal,message=>{ result.textContent=message; }));
+        payload.set('extractionMethod','PDF_OCR');
+        parsed=await request('/resumes/import',{method:'POST',data:payload,signal});
+      }
+      if (!importWindow.open || signal.aborted) return;
       $('#import-result',dialog).innerHTML=`<p>${esc(parsed.ownerName || '未识别姓名')} · ${esc(parsed.targetRole || '待填写目标岗位')}</p><ul>${(parsed.warnings||[]).map(item=>`<li>${esc(item)}</li>`).join('')}</ul><button type="button" class="button" id="use-import">填入新草稿</button>`;
       $('#use-import',dialog).addEventListener('click',()=>{
-        draft=parsed;currentId='';refreshSelect();render();$('#dialog').close();
+        history.replaceState(history.state,'','#studio?work=1&new=1');
+        draft=parsed;currentId='';dirty=true;activeChapter='profile';refreshSelect();render();$('#dialog').close();
       });
     }));
   });
   refreshSelect();
   render();
-  request('/resumes',{signal}).then(items=>{ if(!signal.aborted){
-    saved=filterDemo(items);
-    const selected = saved.find(item=>String(item.id)===requestedResume);
-    if (selected && currentId!==requestedResume) { currentId=requestedResume; draft=selected; render(); }
-    refreshSelect();
-  } }).catch(cause=>{
-    if(cause.name!=='AbortError') select.setAttribute('title',cause.message);
-  });
+  playHarborSequence($('.computer-screen',root),timeline=>timeline.from($('.computer-screen',root),{opacity:.4,duration:.32}),signal);
+  if (initialChapter) jumpToChapter(activeChapter,false);
 }
 
-
-async function library(root,signal) {
-  root.innerHTML = `<section class="workspace library-desk"><header class="split"><div><h2>已保存的简历</h2></div>${link('studio?work=1','打开编辑台 →','button primary')}</header>
-    <label>查找简历<input type="search" placeholder="姓名、目标岗位或城市"></label>
-    <div class="library-files" aria-live="polite">${empty('正在读取简历档案')}</div></section>`;
-  const list = $('.library-files',root), filter = $('input',root);
-  const items = filterDemo(await request('/resumes',{signal}));
-  if (signal.aborted) return;
-  function draw() {
-    const keyword = filter.value.trim().toLowerCase();
-    const visible = items.filter(item=>[item.ownerName,item.targetRole,item.city].some(value=>String(value||'').toLowerCase().includes(keyword)));
-    list.innerHTML = visible.length ? visible.map(item=>`<article class="library-file">
-      <div><h3>${esc(item.ownerName)}</h3><p>${esc(item.targetRole)}</p><small>${[dataKindLabel(item),item.city,date(item.updatedAt)].filter(Boolean).map(esc).join(' · ')}</small></div>
-      <div class="actions">${link('studio?work=1&resume='+encodeURIComponent(item.id),'打开编辑 →','button')}
-        <a class="quiet" href="/api/resumes/${encodeURIComponent(item.id)}/pdf" download>导出 PDF</a>
-        <button class="quiet" data-remove-resume="${esc(item.id)}" type="button">删除</button></div></article>`).join('')
-      : empty(keyword?'没有匹配的简历':'还没有保存简历');
-  }
-  list.addEventListener('click',event=>{
-    const button = event.target.closest('[data-remove-resume]');
-    if (!button) return;
-    const item = items.find(row=>String(row.id)===button.dataset.removeResume);
-    const dialog = showDialog('删除简历',`<p>确认删除「${esc(item.ownerName)} · ${esc(item.targetRole)}」？</p><button class="button" type="button">确认删除</button>`);
-    const confirm = $('button',dialog);
-    confirm.onclick = task(confirm,async()=>{
-      await request('/resumes/'+encodeURIComponent(item.id),{method:'DELETE',signal});
-      if (signal.aborted) return;
-      items.splice(items.indexOf(item),1);
-      saved = saved.filter(row=>row.id!==item.id);
-      if (currentId===String(item.id)) { currentId=''; draft={}; }
-      $('#dialog').close();
-      draw();
-      filter.focus();
-    });
-  });
-  filter.oninput = draw;
-  draw();
-}
 
 async function versions(id, restored) {
   const dialog=showDialog('版本档案',`<form class="flow"><label>版本名<input name="label" maxlength="64" placeholder="例如：秋招投递版"></label><label>备注<textarea name="note" rows="2"></textarea></label><button class="button primary">保存当前版本</button></form><div id="version-list"></div>`);
@@ -342,7 +502,7 @@ async function versions(id, restored) {
       }));
     }
     $$('[data-restore]',list).forEach(button=>button.addEventListener('click',task(button,async()=>{
-      if(!confirm('把当前简历恢复为这个历史版本？')) return;
+      if(!await confirmAction('把当前简历恢复为这个历史版本？')) return;
       await request('/resumes/'+id+'/versions/'+button.dataset.restore+'/restore',{method:'POST'});
       restored();
       $('#dialog').close();
@@ -382,7 +542,7 @@ async function education(id,apply){
     $('[data-fill-proof]',target)?.addEventListener('click',()=>apply(values));
     const button=$('[data-clear-proof]',target);
     button.addEventListener('click',task(button,async()=>{
-      if (!confirm('取消当前简历的教育核验记录？')) return;
+      if (!await confirmAction('取消当前简历的教育核验记录？')) return;
       await request('/resumes/'+id+'/education-verification',{method:'DELETE'});
       show(null);
     }));
@@ -400,7 +560,7 @@ async function education(id,apply){
 }
 
 let ocrLoader;
-function recognizeImage(file) {
+function loadOcr() {
   if(!ocrLoader) {
     ocrLoader=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
@@ -410,7 +570,50 @@ function recognizeImage(file) {
       document.head.append(script);
     }).catch(cause=>{ocrLoader=null;throw cause;});
   }
-  return ocrLoader.then(engine=>engine.recognize(file,'chi_sim+eng')).then(result=>result.data.text);
+  return ocrLoader;
+}
+
+async function recognizeImage(file) {
+  const engine = await loadOcr();
+  const result = await engine.recognize(file,'chi_sim+eng');
+  return result.data.text;
+}
+
+async function recognizeScannedPdf(file, signal, onProgress) {
+  const build = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.624/build/';
+  onProgress('正在准备识别扫描件…');
+  const pdfjs = await import(build+'pdf.min.mjs').catch(()=>{
+    throw new Error('扫描件识别组件加载失败，可以粘贴已识别文字后重试。');
+  });
+  pdfjs.GlobalWorkerOptions.workerSrc = build+'pdf.worker.min.mjs';
+  const loading = pdfjs.getDocument({data:await file.arrayBuffer(),isEvalSupported:false});
+  let worker;
+  try {
+    const pdf = await loading.promise;
+    const engine = await loadOcr();
+    signal.throwIfAborted();
+    worker = await engine.createWorker('chi_sim+eng');
+    const count = Math.min(pdf.numPages,8);
+    const canvas = document.createElement('canvas');
+    const pages = [];
+    for (let number = 1; number <= count; number++) {
+      signal.throwIfAborted();
+      onProgress(`正在识别第 ${number} / ${count} 页…`);
+      const page = await pdf.getPage(number);
+      const original = page.getViewport({scale:1});
+      const viewport = page.getViewport({scale:Math.min(2.5,1800/Math.max(original.width,original.height))});
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({canvas,viewport}).promise;
+      const result = await worker.recognize(canvas);
+      pages.push(result.data.text);
+      page.cleanup();
+    }
+    signal.throwIfAborted();
+    return pages.join('\n\n');
+  } finally {
+    await Promise.allSettled([worker?.terminate(),loading.destroy()]);
+  }
 }
 
 async function locks(id){

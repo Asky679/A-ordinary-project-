@@ -66,10 +66,6 @@ public class InterviewService {
         InterviewProjectEvidence projectEvidence = projectEvidence(request.projectEvidence(), resume);
         JobInterviewBlueprint jobBlueprint = blueprintService.build(job, resume);
         List<CandidateStoryView> storyBank = storyBankService.loadForInterview(resume.id());
-        List<InterviewMessage> messages = new ArrayList<>();
-        messages.add(new InterviewMessage("assistant", firstQuestion(resume, job, difficulty, interviewMode, projectEvidence),
-                LocalDateTime.now(), null, null));
-
         InterviewSessionEntity entity = new InterviewSessionEntity();
         entity.setUserId(AuthContext.userIdOrNull());
         entity.setDataKind(AuthContext.dataKind());
@@ -82,9 +78,10 @@ public class InterviewService {
         entity.setStatus("IN_PROGRESS");
         entity.setCurrentRound(1);
         boolean agentAvailable = langGraphClient.available();
+        entity.setLocalInterview(true);
         entity.setTotalRounds(agentAvailable ? TOTAL_ROUNDS : FALLBACK_ROUNDS);
         entity.setOverallScore(0);
-        entity.setMessagesJson(jsonCodec.write(messages));
+        entity.setMessagesJson(jsonCodec.write(List.of()));
         entity.setProjectEvidenceJson(jsonCodec.write(projectEvidence));
         entity.setJobBlueprintJson(jsonCodec.write(jobBlueprint));
         entity.setStartedAt(LocalDateTime.now());
@@ -94,37 +91,61 @@ public class InterviewService {
         if (agentAvailable) {
             LangGraphInterviewClient.AgentTurn turn = langGraphClient.start(entity.getId(), resume, job, difficulty, interviewMode, projectEvidence, jobBlueprint, storyBank);
             if (turn != null && turn.question() != null && !turn.question().isBlank()) {
-                List<InterviewMessage> agentMessages = new ArrayList<>();
-                agentMessages.add(new InterviewMessage("assistant", turn.question(), LocalDateTime.now(), null, null));
-                entity.setMessagesJson(jsonCodec.write(agentMessages));
+                entity.setMessagesJson(jsonCodec.write(List.of(
+                        new InterviewMessage("assistant", turn.question(), LocalDateTime.now(), null, null))));
                 entity.setCurrentRound(Math.max(1, turn.round()));
                 entity.setTotalRounds(Math.max(1, turn.targetRounds()));
+                entity.setLocalInterview(false);
                 entity.setUpdatedAt(LocalDateTime.now());
-                entity = repository.save(entity);
-            } else {
-                entity.setTotalRounds(FALLBACK_ROUNDS);
+                return toView(repository.save(entity));
             }
         }
-        return toView(entity);
+        entity.setTotalRounds(FALLBACK_ROUNDS);
+        String question = firstQuestion(resume, job, difficulty, interviewMode, projectEvidence);
+        entity.setMessagesJson(jsonCodec.write(List.of(
+                new InterviewMessage("assistant", question, LocalDateTime.now(), null, null))));
+        return toView(repository.save(entity));
     }
 
     @Transactional
     public InterviewView answer(Long id, String answer) {
-        InterviewSessionEntity entity = getEntity(id);
-        if ("COMPLETED".equals(entity.getStatus())) {
-            throw new BusinessException("本场模拟面试已结束");
-        }
+        return answer(id, answer, null);
+    }
+
+    @Transactional
+    public InterviewView answer(Long id, String answer, LocalDateTime questionAt) {
+        InterviewSessionEntity entity = requireAccess(id, repository.findByIdForUpdate(id));
+        if (entity.getDeletedAt() != null) throw new BusinessException("面试记录已删除，无法提交回答");
         List<InterviewMessage> messages = new ArrayList<>(
                 jsonCodec.readList(entity.getMessagesJson(), InterviewMessage.class));
+        boolean completed = "COMPLETED".equals(entity.getStatus());
+        if (questionAt != null) {
+            for (int index = messages.size() - 1; index >= 0; index--) {
+                InterviewMessage question = messages.get(index);
+                if (!"assistant".equals(question.role()) || !questionAt.equals(question.timestamp())) continue;
+                if (index == messages.size() - 1 && !completed) break;
+                if (index + 1 < messages.size()) {
+                    InterviewMessage recorded = messages.get(index + 1);
+                    if ("user".equals(recorded.role()) && answer.trim().equals(recorded.content())) return toView(entity);
+                }
+                throw new BusinessException("这道题已经更新，请重新打开本场面试后继续");
+            }
+            if (messages.isEmpty() || !questionAt.equals(messages.getLast().timestamp())) {
+                throw new BusinessException("这道题已经更新，请重新打开本场面试后继续");
+            }
+        }
+        if (completed) throw new BusinessException("本场模拟面试已结束");
         JobView job = jobService.get(entity.getJobId());
         ResumeView resume = resumeService.get(entity.getResumeId());
         InterviewProjectEvidence projectEvidence = readProjectEvidence(entity, resume);
         JobInterviewBlueprint jobBlueprint = readJobBlueprint(entity);
         String interviewMode = storedMode(entity.getInterviewMode());
 
-        if (langGraphClient.available()) {
-            LangGraphInterviewClient.AgentTurn turn = langGraphClient.answer(id, answer, resume, job, interviewMode, projectEvidence, jobBlueprint);
+        if (!Boolean.TRUE.equals(entity.getLocalInterview()) && langGraphClient.available()) {
+            LangGraphInterviewClient.AgentTurn turn = langGraphClient.answer(id, answer, resume, job,
+                    interviewMode, projectEvidence, jobBlueprint, entity.getCurrentRound());
             if (turn != null) {
+                entity.setLocalInterview(false);
                 int score = turn.score() == null ? 0 : Math.max(0, Math.min(100, turn.score()));
                 String feedback = turn.feedback() == null || turn.feedback().isBlank()
                         ? "已完成本轮回答评估。" : turn.feedback();
@@ -162,9 +183,10 @@ public class InterviewService {
             }
         }
 
-        int fallbackTotalRounds = Math.min(
-                entity.getTotalRounds() == null ? FALLBACK_ROUNDS : entity.getTotalRounds(),
-                FALLBACK_ROUNDS);
+        entity.setLocalInterview(true);
+        int fallbackTotalRounds = Math.max(entity.getCurrentRound(),
+                Math.min(entity.getTotalRounds() == null ? FALLBACK_ROUNDS : entity.getTotalRounds(), FALLBACK_ROUNDS));
+        entity.setTotalRounds(fallbackTotalRounds);
         Evaluation evaluation = evaluate(answer, job, resume, projectEvidence, interviewMode,
                 entity.getCurrentRound(), fallbackTotalRounds, entity.getDifficulty());
         messages.add(new InterviewMessage("user", answer.trim(), LocalDateTime.now(),
@@ -201,7 +223,7 @@ public class InterviewService {
 
     @Transactional
     public InterviewView undo(Long id) {
-        InterviewSessionEntity entity = getEntity(id);
+        InterviewSessionEntity entity = requireAccess(id, repository.findByIdForUpdate(id));
         if (entity.getDeletedAt() != null) throw new BusinessException("面试记录已删除，无法撤回");
         List<InterviewMessage> messages = new ArrayList<>(
                 jsonCodec.readList(entity.getMessagesJson(), InterviewMessage.class));
@@ -214,14 +236,15 @@ public class InterviewService {
         }
         if (lastUser < 0) throw new BusinessException("还没有可撤回的回答");
 
-        if (langGraphClient.available() && !langGraphClient.undo(id)) {
-            throw new BusinessException("面试 Agent 会话撤回失败，请稍后重试");
-        }
-
         boolean wasCompleted = "COMPLETED".equals(entity.getStatus());
         List<InterviewMessage> remaining = new ArrayList<>(messages.subList(0, lastUser));
         if (remaining.isEmpty() || !"assistant".equals(remaining.get(remaining.size() - 1).role())) {
             throw new BusinessException("面试记录状态异常，无法恢复到上一题");
+        }
+        if (!Boolean.TRUE.equals(entity.getLocalInterview())) {
+            boolean undone = langGraphClient.available()
+                    && langGraphClient.undo(id, entity.getCurrentRound(), wasCompleted);
+            entity.setLocalInterview(!undone);
         }
 
         int answered = 0;
@@ -327,8 +350,11 @@ public class InterviewService {
     }
 
     private InterviewSessionEntity getEntity(Long id) {
-        InterviewSessionEntity entity = repository.findById(id)
-                .orElseThrow(() -> new BusinessException("面试记录不存在：" + id));
+        return requireAccess(id, repository.findById(id));
+    }
+
+    private InterviewSessionEntity requireAccess(Long id, Optional<InterviewSessionEntity> result) {
+        InterviewSessionEntity entity = result.orElseThrow(() -> new BusinessException("面试记录不存在：" + id));
         if (!AuthContext.canAccess(entity.getUserId())) throw new BusinessException("无权访问这条面试记录");
         return entity;
     }

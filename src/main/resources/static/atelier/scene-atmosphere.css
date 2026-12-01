@@ -1,0 +1,177 @@
+/* Observatory instruments stay in the scene plane, below the interactive cards. */
+.observatory-instrument {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:visible;
+  pointer-events:none;
+}
+.instrument-grid { fill:none; stroke:#80c4d3; opacity:.23; }
+.instrument-calibration { fill:none; stroke:#d9bd89; opacity:.55; }
+.instrument-links { fill:none; stroke:#a8d0d0; stroke-dasharray:3 8; opacity:.44; }
+.instrument-nodes { fill:#e2c183; opacity:.8; }
+.instrument-scan { transform-origin:50% 50%; opacity:.53; }
+.instrument-satellite { transform-origin:50% 50%; }
+.orbit-guide { opacity:.86; }
+.orbit-guide > span { text-shadow:0 2px 10px #041722; }
+.job-signal-deck[data-state="idle"] .orbit-guide {
+  width:min(60vw,570px,69dvh);
+  top:52%;
+}
+.deck-lock-ring {
+  position:absolute;
+  inset:23% 7% 18%;
+  border:1px solid #97bfce3d;
+  border-radius:50%;
+  opacity:0;
+  pointer-events:none;
+}
+.job-signal-deck[data-state="ready"] .deck-lock-ring {
+  opacity:.55;
+  transform:scaleY(.42);
+  background:radial-gradient(ellipse at 50% 50%,#5aacc409,transparent 72%);
+}
+.job-signal-deck[data-state="ready"] .deck-counter::before {
+  background:#b7e2cf;
+  box-shadow:0 0 9px #a0e1c966;
+}
+.job-detail-loading {
+  background-image:linear-gradient(90deg,transparent,#b4d0d052,transparent);
+  background-size:150px 1px;
+  background-repeat:no-repeat;
+  background-position:left bottom;
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.no-motion) .instrument-scan { animation:observatory-azimuth 14s linear infinite; }
+  body:not(.no-motion) .instrument-satellite { animation:observatory-azimuth 27s linear infinite reverse; }
+  body:not(.no-motion) .instrument-signal {
+    animation:observatory-node 4.6s ease-in-out infinite;
+    animation-delay:var(--signal-delay,0s);
+  }
+  body:not(.no-motion) .job-signal-deck[data-state="idle"] .orbit-guide {
+    animation:observatory-calibrate .72s cubic-bezier(.21,.72,.26,1) both;
+  }
+  body:not(.no-motion) .job-signal-deck[data-state="ready"] .deck-lock-ring {
+    animation:observatory-lock .68s var(--press-ease) both;
+  }
+  body:not(.no-motion) .job-signal-deck[data-state="ready"] :is(.deck-counter,.deck-navigation,.deck-message) {
+    animation:instrument-readout .34s .08s var(--press-ease) both;
+  }
+  body:not(.no-motion) .job-signal-deck:is([data-state="empty"],[data-state="error"]) .deck-empty,
+  body:not(.no-motion) .job-observatory :is(.job-search-console,.career-explore-dialog)[open] > header {
+    animation:instrument-readout .34s var(--press-ease) both;
+  }
+  body:not(.no-motion) .job-detail-loading { animation:observatory-reading 1.6s linear infinite; }
+  body:not(.no-motion) .job-card-dialog[open]:not(.is-opening) .job-inspector-content,
+  body:not(.no-motion) .job-posting-content > section {
+    animation:instrument-readout .32s var(--press-ease) both;
+  }
+}
+@keyframes observatory-azimuth { to { transform:rotate(360deg); } }
+@keyframes observatory-node { 0%,100% { opacity:.48; } 52% { opacity:1; } }
+@keyframes observatory-calibrate { from { opacity:.28; scale:.97; } to { opacity:.86; scale:1; } }
+@keyframes observatory-lock {
+  from { opacity:0; transform:scale(.88,.27); }
+  40% { opacity:.86; }
+  to { opacity:.55; transform:scale(1,.42); }
+}
+@keyframes instrument-readout { from { opacity:.68; translate:0 5px; } }
+@keyframes observatory-reading { from { background-position:-150px bottom; } to { background-position:calc(100% + 150px) bottom; } }
+
+/* Reflections live on the scenery and use each room's own light source. */
+.gold-room-shade::after,
+.computer-room-view::after,
+.bookshelf-room::before,
+.growth-hero::after,
+.interview-scene::after,
+.project-launch-preview::before,
+.skyline-shade::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:var(--scene-reflection);
+  opacity:var(--reflection-rest,.6);
+}
+.gold-room[data-room="studio"] { --scene-reflection:radial-gradient(ellipse at 70% 52%,#f7ba6241,transparent 53%); --reflection-time:11s; }
+.gold-room[data-room="interview"] { --scene-reflection:radial-gradient(ellipse at 83% 53%,#ffc78c55,transparent 37%); --reflection-time:8.5s; }
+.gold-room[data-room="growth"] { --scene-reflection:radial-gradient(ellipse at 68% 29%,#fff2ba57,transparent 48%); --reflection-time:13s; }
+.gold-room[data-room="jobs"] { --scene-reflection:radial-gradient(ellipse at 79% 48%,#98c8eb4e,transparent 43%); --reflection-time:10s; }
+.gold-room[data-room="project"] { --scene-reflection:radial-gradient(ellipse at 78% 48%,#8faae966,transparent 27%); --reflection-time:9s; }
+.computer-room-view { --scene-reflection:radial-gradient(ellipse at 15% 57%,#ffc67c43,transparent 43%); --reflection-time:12s; }
+.bookshelf-room::before {
+  z-index:-1;
+  --scene-reflection:radial-gradient(ellipse at 59% 19%,#f5ac5750,transparent 55%);
+  --reflection-time:13s;
+}
+.growth-hero::after {
+  z-index:-1;
+  --scene-reflection:radial-gradient(ellipse at 79% 13%,#fff5c888,transparent 47%);
+  --reflection-time:14s;
+}
+.interview-scene::after {
+  --scene-reflection:radial-gradient(ellipse at 28% 42%,#b1d1f23f,transparent 45%);
+  --reflection-time:12s;
+}
+.interview-scene[data-cafe-room="meeting"]::after {
+  --scene-reflection:radial-gradient(ellipse at 59% 51%,#ffe0a450,transparent 45%);
+  --reflection-time:9s;
+}
+.interview-scene figcaption { z-index:1; }
+.project-launch-preview { position:relative; isolation:isolate; overflow:hidden; }
+.project-launch-preview::before {
+  z-index:-1;
+  --scene-reflection:radial-gradient(ellipse at 63% 26%,#acc5ff69,transparent 46%);
+  --reflection-time:10s;
+}
+.skyline-shade::after {
+  --scene-reflection:linear-gradient(114deg,transparent 26%,#f1ca7932 45%,transparent 63%);
+  --reflection-time:15s;
+}
+.project-desk-heading { position:relative; }
+.project-desk-heading::after {
+  content:"";
+  position:absolute;
+  inset:auto 7% 0;
+  height:1px;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,#9eb9fa92,transparent);
+  opacity:.4;
+}
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.no-motion) :is(.gold-room-shade,.computer-room-view,.bookshelf-room,.growth-hero,
+    .interview-scene,.skyline-shade)::after {
+    animation:room-reflection var(--reflection-time,12s) ease-in-out infinite alternate;
+  }
+  body:not(.no-motion) .bookshelf-room::after { animation:none; }
+  body:not(.no-motion) :is(.bookshelf-room,.project-launch-preview)::before,
+  body:not(.no-motion) .project-desk-heading::after { animation:room-reflection var(--reflection-time,8s) ease-in-out infinite alternate; }
+  body:not(.no-motion) .computer-room-view { animation:room-arrival .68s var(--press-ease) both; }
+  body:not(.no-motion) .bookshelf-heading { animation:room-arrival .56s var(--press-ease) both; }
+  body:not(.no-motion) .interview-scene .cafe-table-art { animation:room-arrival .55s var(--press-ease) both; }
+  body:not(.no-motion) .growth-hero-copy { animation:instrument-readout .5s var(--press-ease) both; }
+  body:not(.no-motion) :is(.project-preview-tab,.project-desk-heading) { animation:instrument-readout .38s var(--press-ease) both; }
+}
+@keyframes room-reflection { 0% { opacity:.3; } 100% { opacity:.93; } }
+@keyframes room-arrival { from { opacity:.78; } }
+
+@media (prefers-reduced-motion:reduce) {
+  .job-observatory .space-dust,.golden-city .city-map-reflections { animation:none; }
+}
+.no-motion .job-observatory .space-dust { animation:none; }
+
+.city-map-reflections::after {
+  content:"";
+  position:absolute;
+  inset:3% 11% 9%;
+  pointer-events:none;
+  background:radial-gradient(ellipse at 48% 43%,#ffd3952e,transparent 45%),
+    radial-gradient(ellipse at 78% 67%,#dabc7726,transparent 29%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.no-motion):not(.auth-locked) .city-map-reflections::after {
+    animation:room-reflection 10s ease-in-out infinite alternate-reverse;
+  }
+}

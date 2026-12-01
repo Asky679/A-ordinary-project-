@@ -79,11 +79,12 @@ public class LangGraphInterviewClient {
 
     public AgentTurn answer(Long sessionId, String answer, ResumeView resume, JobView job,
                             String interviewMode, InterviewProjectEvidence projectEvidence,
-                            JobInterviewBlueprint jobBlueprint) {
+                            JobInterviewBlueprint jobBlueprint, int expectedRound) {
         if (!enabled) return null;
         try {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("answer", answer);
+            body.put("expectedRound", expectedRound);
             body.put("interviewMode", interviewMode);
             body.put("resume", resumeContext(resume));
             body.put("job", jobContext(job));
@@ -96,10 +97,11 @@ public class LangGraphInterviewClient {
         }
     }
 
-    public boolean undo(Long sessionId) {
+    public boolean undo(Long sessionId, int expectedRound, boolean expectedDone) {
         if (!enabled) return false;
         try {
-            JsonNode response = post("/v1/interviews/" + sessionId + "/undo", Map.of());
+            JsonNode response = post("/v1/interviews/" + sessionId + "/undo",
+                    Map.of("expectedRound", expectedRound, "expectedDone", expectedDone));
             return response != null && response.path("undone").asBoolean(false);
         } catch (Exception exception) {
             log.warn("LangGraph undo failed: {}", exception.getMessage());

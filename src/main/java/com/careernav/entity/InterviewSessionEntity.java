@@ -13,6 +13,7 @@ public class InterviewSessionEntity {
     private Long resumeId; private Long jobId; private String jobTitle; private String difficulty; private String interviewMode;
     private String status; private Integer currentRound; private Integer totalRounds; private Integer overallScore;
     private String scoringVersion; private Integer legacyOverallScore;
+    private Boolean localInterview;
     @Column(columnDefinition = "text") private String messagesJson;
     @Column(columnDefinition = "text") private String skillEvidenceJson;
     @Column(columnDefinition = "text") private String projectEvidenceJson;
@@ -33,6 +34,7 @@ public class InterviewSessionEntity {
     public Integer getOverallScore() { return overallScore; } public void setOverallScore(Integer v) { overallScore = v; }
     public String getScoringVersion() { return scoringVersion; } public void setScoringVersion(String v) { scoringVersion = v; }
     public Integer getLegacyOverallScore() { return legacyOverallScore; } public void setLegacyOverallScore(Integer v) { legacyOverallScore = v; }
+    public Boolean getLocalInterview() { return localInterview; } public void setLocalInterview(Boolean v) { localInterview = v; }
     public String getMessagesJson() { return messagesJson; } public void setMessagesJson(String v) { messagesJson = v; }
     public String getSkillEvidenceJson() { return skillEvidenceJson; } public void setSkillEvidenceJson(String v) { skillEvidenceJson = v; }
     public String getProjectEvidenceJson() { return projectEvidenceJson; } public void setProjectEvidenceJson(String v) { projectEvidenceJson = v; }

@@ -254,7 +254,8 @@ public final class ApiModels {
             this(resumeId, jobId, difficulty, "综合面", projectEvidence);
         }
     }
-    public record InterviewAnswerRequest(@NotBlank(message = "回答不能为空") String answer) {}
+    public record InterviewAnswerRequest(@NotBlank(message = "回答不能为空") String answer,
+                                         LocalDateTime questionAt) {}
 
     public record InterviewMessage(String role, String content, LocalDateTime timestamp,
                                    Integer score, String feedback) {}

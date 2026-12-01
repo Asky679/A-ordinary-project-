@@ -1,0 +1,146 @@
+/* Seated camera: the live document is aligned with the photographed screen. */
+/* Native cursor rendering keeps the pointer precise; no delayed follower layer. */
+@media (hover:hover) and (pointer:fine) {
+  body:has(.computer-desk) {
+    --document-cursor:url('/atelier/visuals/cursor-document-arrow.svg?v=2') 3 3,default;
+    --document-pointer:url('/atelier/visuals/cursor-document-hand.svg?v=2') 9 3,pointer;
+    --document-text:url('/atelier/visuals/cursor-document-text.svg?v=2') 9 12,text;
+  }
+  body:has(.computer-desk) :is(.computer-screen,.computer-screen *,#dialog,#dialog *,#confirm-dialog,#confirm-dialog *) { cursor:var(--document-cursor); }
+  body:has(.computer-desk) :is(.computer-screen,#dialog,#confirm-dialog) :is(a,button,summary,select,label[for],.document-file-picker,input[type=file],input[type=checkbox],input[type=radio]):not(:disabled),
+  body:has(.computer-desk) :is(.computer-screen,#dialog,#confirm-dialog) :is(a,button,summary,.document-file-picker):not(:disabled) * { cursor:var(--document-pointer); }
+  body:has(.computer-desk) :is(.computer-screen,#dialog,#confirm-dialog) :is(input:not([type=file]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable="true"]):not(:disabled) { cursor:var(--document-text); }
+  body:has(.computer-desk) #dialog input::file-selector-button { cursor:var(--document-pointer); }
+  body:has(.computer-desk) :is(.computer-screen,#dialog,#confirm-dialog) :is(:disabled,[aria-disabled="true"],[aria-disabled="true"] *) { cursor:not-allowed; }
+  body:has(.computer-desk) :is(.computer-screen,#dialog,#confirm-dialog) :is([aria-busy="true"],[aria-busy="true"] *) { cursor:progress; }
+}
+@media (forced-colors:active) {
+  body:has(.computer-desk) :is(.computer-screen,.computer-screen *,#dialog,#dialog *,#confirm-dialog,#confirm-dialog *) { cursor:revert !important; }
+}
+html:has(.computer-desk),body:has(.computer-desk) { height:100%; overflow:hidden; overscroll-behavior:none; }
+body[data-layer="work"][data-route="studio"]:has(.computer-desk) {
+  background:#102131;
+}
+body:has(.computer-desk) .bar { display:none; }
+body:has(.computer-desk) .room-work-masthead { display:none; }
+body:has(.computer-desk) #work-content { position:fixed; inset:0; overflow:hidden; isolation:isolate; }
+body[data-layer="work"][data-route="studio"] #work-content > .computer-desk {
+  --document-blue:#24496c; --document-ink:#293541;
+  position:fixed; inset:0; display:block; width:100%; height:100dvh; max-width:none; padding:0; margin:0; color:var(--document-ink); overflow:hidden;
+}
+.computer-room-view { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.computer-room-view img { position:absolute; left:-12.5%; top:-4%; width:125%; height:128%; max-width:none; object-fit:fill; }
+/* Blank screen bounds in 1672x941 source: (185,58)–(1487,688). */
+.computer-monitor { position:absolute; left:1.3313%; right:1.3313%; top:3.8895%; bottom:10.4145%; border:0; border-radius:0; background:transparent; box-shadow:none; }
+.computer-screen { width:100%; height:100%; overflow:hidden; border-radius:0; background:#f1f3f5; }
+body[data-layer="work"][data-route="studio"] .computer-desk .studio-editor-panel { display:flex; flex-direction:column; height:100%; margin:0; background:#f3f5f7; border-radius:0; box-shadow:none; min-width:0; }
+.document-titlebar { display:flex; align-items:center; flex:none; gap:11px; min-height:44px; padding:7px 18px; background:var(--document-blue); color:#fff; font-size:13px; }
+.document-app-icon { display:grid; place-items:center; width:25px; height:27px; background:#fff; color:#24496c; border-radius:3px; font:700 19px Georgia,serif; box-shadow:3px 2px 0 #ffffff25; }
+.document-titlebar strong { font-weight:500; max-width:35%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.document-file-kind { font-size:10px; color:#d0e0ed; padding-left:14px; border-left:1px solid #ffffff3b; }
+.document-window-nav { display:flex; gap:18px; align-items:center; margin-left:auto; }
+.document-window-nav a { color:#e6edf4; text-decoration:none; font-size:11px; }
+.document-window-nav .quick-nav { color:#e6edf4; }
+.document-window-nav .quick-nav > summary { min-height:26px; padding:3px 8px; border:1px solid #ffffff35; border-radius:4px; background:transparent; font-size:11px; }
+.document-window-nav .quick-nav nav { z-index:15; background:#fff; border:1px solid #c8d5e1; border-radius:4px; box-shadow:0 10px 30px #16314b33; }
+.document-window-nav .quick-nav nav a { color:#35516c; font-size:12px; }
+body:has(.computer-desk) .document-window-nav .quick-nav nav a[aria-current] { color:#24496c; background:#e2edf7; }
+.document-room-back:hover { color:#fff; text-decoration:underline; }
+body[data-layer="work"] .computer-desk .studio-toolbar { flex:none; background:#fff; border:0; border-bottom:1px solid #d5dae0; border-radius:0; padding:7px 14px; }
+body[data-layer="work"] .computer-desk .studio-topbar { gap:5px; flex-wrap:wrap; min-height:33px; }
+body[data-layer="work"] .computer-desk .studio-topbar :is(.quiet,summary) { min-height:29px; background:transparent; color:#34485d; border:1px solid transparent; border-radius:4px; padding:5px 9px; font-size:12px; line-height:1.5; box-shadow:none; }
+body[data-layer="work"] .computer-desk .studio-topbar :is(.quiet,summary):hover { background:#edf3f9; border-color:#d7e2ed; }
+body[data-layer="work"] .computer-desk .studio-topbar #resume-archive { max-width:180px; min-width:0; border-right:1px solid #dbe0e7; border-radius:0; padding-right:15px; }
+body[data-layer="work"] .computer-desk .studio-topbar #resume-save { min-height:30px; background:#24496c; color:#fff; border:1px solid #24496c; border-radius:4px; font-size:11px; padding:5px 15px; box-shadow:none; margin-left:auto; }
+body[data-layer="work"] .computer-desk .studio-topbar #resume-save:hover { background:#32638e; }
+.computer-desk .studio-save-status { font-size:10px; color:#5a6b79; }
+.computer-desk .studio-next { color:#24496c; font-size:10px; }
+.computer-desk .studio-menu { position:relative; }
+.computer-desk #studio-open-proof { display:inline-flex; }
+.computer-desk .studio-menu .paper-tools { z-index:8; min-width:160px; background:#fff; color:#293541; border:1px solid #d2d8e0; box-shadow:0 8px 22px #253a4c26; }
+body[data-layer="work"] .computer-desk .studio-edit-grid { flex:1 1 0; display:grid; grid-template-columns:174px minmax(0,1fr); grid-template-rows:minmax(0,1fr); align-items:stretch; min-height:0; margin:0; gap:0; overflow:hidden; }
+body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index { position:static; display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch; align-content:initial; gap:3px; padding:21px 10px; margin:0; background:#f7f9fb; border:0; border-right:1px solid #dce1e7; overflow:auto; }
+.document-nav-heading { color:#2c3b48; font-size:17px; font-weight:600; padding:0 11px 18px; }
+.document-nav-heading span { display:block; color:#87939e; font-size:10px; font-weight:400; margin-top:5px; }
+body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index button { display:flex; align-items:center; gap:9px; flex:none; text-align:left; min-height:40px; padding:8px 10px; border:1px solid transparent; border-radius:4px; font-size:12px; font-weight:400; line-height:1.5; background:transparent; color:#5f6d79; box-shadow:none; }
+body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index button:hover { background:#ebf0f5; color:#24496c; }
+body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index button[aria-current] { background:#e1edf8; border-color:#cbddeb; color:#24496c; font-weight:600; box-shadow:none; }
+.chapter-number { font-size:9px; font-variant-numeric:tabular-nums; color:#9aa5af; }
+.chapter-filled { margin-left:auto; width:4px; height:4px; border-radius:50%; background:#d1d8df; }
+[data-filled="true"] .chapter-filled { background:#6d9a8e; }
+.document-nav-note { margin:auto 0 0; padding:36px 11px 0; color:#8a949e; font-size:10px; line-height:1.9; }
+.document-canvas { overflow:auto; min-width:0; min-height:0; padding:0 34px 20px; background:#e9edf1; scrollbar-color:#b6c0ca #e9edf1; scrollbar-width:thin; scroll-padding:30px; overscroll-behavior:contain; }
+.document-ruler { width:min(100%,760px); height:25px; margin:auto; display:flex; justify-content:space-between; align-items:center; padding:0 30px; font-size:8px; color:#8c97a1; background:repeating-linear-gradient(90deg,transparent 0,transparent calc(6.25% - 1px),#b7c0c8 calc(6.25% - 1px),#b7c0c8 6.25%) center 18px / calc(100% - 60px) 3px no-repeat; }
+body[data-layer="work"] .computer-desk .studio-edit-grid #resume-editor { background:#fff; border:1px solid #d7dde3; border-radius:0; margin:0 auto; width:min(100%,760px); min-height:960px; padding:34px clamp(24px,4.5vw,70px) 60px; box-shadow:0 3px 8px #24374a16; }
+.computer-desk #resume-form { gap:0; }
+.document-paper-heading { padding-bottom:22px; border-bottom:2px solid #24496c; margin-bottom:12px; }
+.document-paper-heading > span { font-size:9px; letter-spacing:.22em; color:#8f9eab; }
+body[data-layer="work"] .computer-desk #resume-form .document-paper-heading h2 { font:500 28px/1.5 var(--editorial-serif); letter-spacing:.2em; color:#203b55; margin:8px 0 6px; }
+.document-paper-heading p { font-size:10px; color:#919aa2; }
+body[data-layer="work"] .computer-desk #resume-form > section { padding:22px 0 20px; border-bottom:1px solid #e4e8ec; scroll-margin:30px; }
+body[data-layer="work"] .computer-desk #resume-form :is(h2,h3) { font:600 14px/1.5 var(--body-font,system-ui); color:#294b68; margin:0 0 17px; letter-spacing:.04em; }
+body[data-layer="work"] .computer-desk #resume-form .fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 24px; border:0; padding:0; }
+body[data-layer="work"] .computer-desk #resume-form label { font-size:11px; color:#697784; gap:5px; font-weight:400; }
+body[data-layer="work"] .computer-desk #resume-form :is(input,textarea) { min-height:35px; padding:6px 8px; font:14px/1.7 var(--body-font,system-ui); color:#2a3743; background:#f9fafc; border:1px solid #e6eaf0; border-radius:3px; box-shadow:none; transition:border-color .15s,background-color .15s; }
+body[data-layer="work"] .computer-desk #resume-form :is(input,textarea):hover { border-color:#bdccda; }
+body[data-layer="work"] .computer-desk #resume-form :is(input,textarea):focus { border-color:#5f89af; background:#fff; outline:2px solid #cfdfed; outline-offset:1px; }
+body[data-layer="work"] .computer-desk #resume-form textarea { resize:vertical; min-height:86px; }
+body[data-layer="work"] .computer-desk #resume-form .quiet { color:#315879; border:1px solid #cedbe6; background:#f2f6fa; font-size:10px; min-height:26px; border-radius:3px; padding:4px 9px; }
+body[data-layer="work"] .computer-desk #resume-form .group { border:0; border-top:1px dashed #dce2e8; background:transparent; padding:17px 0; }
+.computer-desk #resume-form .group legend { padding:0 7px 0 0; color:#8492a0; font-size:10px; }
+.computer-desk #resume-form .split { margin:0 0 15px; }
+.computer-desk #resume-form .split h3 { margin:0; }
+.document-more-education { margin-top:16px; }
+.document-more-education summary { color:#6c8296; font-size:10px; cursor:pointer; padding:5px 0; }
+.document-more-education[open] summary { margin-bottom:12px; }
+.document-page-end { margin:17px 0 0; text-align:center; font-size:9px; color:#9ba5ae; }
+.document-statusbar { display:flex; gap:24px; flex:none; min-height:27px; padding:5px 15px; background:#f8fafc; border-top:1px solid #d8dfe6; color:#7a8793; font-size:9px; align-items:center; }
+.document-statusbar span:last-child { margin-left:auto; }
+body[data-layer="work"][data-route="studio"] .computer-desk .computer-screen > #studio-preview { display:none; }
+body:has(.computer-desk) #studio-proof-drawer[open] { inset:24px; margin:auto; width:min(780px,calc(100vw - 48px)); height:calc(100dvh - 48px); max-width:none; padding:8px; grid-template-rows:32px minmax(0,1fr); border:1px solid #cbd5de; border-radius:9px; background:#e7ecf1; }
+body[data-layer="work"][data-route="studio"] .computer-desk #studio-proof-drawer #studio-preview { display:block; position:static; max-height:100%; height:100%; padding:12px 45px 35px; background:#e7ecf1; border-radius:0; }
+body:has(.computer-desk) #studio-close-proof { color:#294b68; border:1px solid #c1cdd9; background:#fff; min-height:28px; padding:4px 12px; font-size:11px; }
+body:has(.computer-desk) #studio-proof-drawer #studio-preview .proof-view-label { background:#e7ecf1; top:-12px; color:#38516a; }
+body:has(.computer-desk) #studio-proof-drawer #studio-preview-title { color:#38516a; }
+body:has(.computer-desk) #studio-proof-drawer #resume-paper { background:#fff; color:#293541; }
+body:has(.computer-desk) #studio-proof-drawer .paper-format .quiet { color:#36516b; background:#f5f8fb; border-color:#c6d2de; }
+body:has(.computer-desk) #studio-proof-drawer .paper-format [aria-pressed="true"] { background:#24496c; color:#fff; border-color:#24496c; }
+@media (max-width:1100px) {
+  body[data-layer="work"] .computer-desk .studio-edit-grid { grid-template-columns:145px minmax(0,1fr); }
+  .document-canvas { padding-inline:20px; }
+  body[data-layer="work"] .computer-desk .studio-edit-grid #resume-editor { padding-inline:30px; }
+}
+@media (max-width:850px) {
+  body[data-layer="work"] .computer-desk .studio-edit-grid { grid-template-columns:123px minmax(0,1fr); }
+  body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index { padding-inline:5px; }
+  body[data-layer="work"] .computer-desk .studio-edit-grid .studio-index button { gap:5px; padding-inline:7px; font-size:11px; }
+  .document-canvas { padding-inline:14px; }
+  body[data-layer="work"] .computer-desk .studio-edit-grid #resume-editor { padding-inline:24px; }
+  .document-file-kind,.computer-desk .studio-next { display:none; }
+}
+
+/* Import and the existing document tools are software windows inside this screen. */
+body:has(.computer-desk) :is(#dialog,#confirm-dialog) { --ink:#293541; --surface:#fff; --accent:#24496c; --line:#d1dae3; --muted:#6a7783; color:#293541; background:#fff; border:1px solid #aebdca; border-radius:7px; box-shadow:0 18px 75px #0a17285e; max-height:76dvh; }
+body:has(.computer-desk) :is(#dialog,#confirm-dialog)::backdrop { background:#162a3e45; backdrop-filter:blur(2px); }
+body:has(.computer-desk) #dialog { width:min(650px,92vw); padding:24px 30px; }
+body:has(.computer-desk) #dialog-title { margin:0 0 18px; padding-bottom:17px; border-bottom:1px solid #e0e6ec; color:#294b68; font:600 18px/1.4 system-ui; }
+body:has(.computer-desk) #dialog :is(input,textarea,select) { color:#293541; background:#f8fafc; border:1px solid #cbd6e0; border-radius:4px; font-size:13px; }
+body:has(.computer-desk) #dialog :is(.quiet,.button) { min-height:32px; padding:6px 13px; font-size:12px; border-radius:4px; }
+body:has(.computer-desk) #dialog .primary { background:#24496c; border-color:#24496c; color:#fff; }
+body:has(.computer-desk) #dialog .dialog-close { top:10px; right:10px; }
+body:has(.computer-desk) #dialog .dialog-close button { color:#587087; background:transparent; border:0; }
+.document-import-note { color:#778591; font-size:12px; margin:0 0 23px; }
+.document-import-form { gap:19px; }
+.document-file-picker { display:flex; flex-direction:column; align-items:center; text-align:center; position:relative; border:1px dashed #a9bed1; background:#f6f9fc; padding:25px 18px; gap:7px; cursor:pointer; border-radius:5px; }
+.document-file-picker:focus-within { outline:2px solid #7196b7; outline-offset:3px; }
+.document-file-picker:hover { background:#edf4fa; border-color:#6e93b4; }
+.document-file-icon { display:grid; place-items:center; width:35px; height:43px; border:1px solid #b2c9dc; background:#fff; color:#315d83; font-size:23px; border-radius:4px; margin-bottom:4px; }
+.document-file-picker strong { color:#355572; font-size:13px; overflow-wrap:anywhere; }
+.document-file-picker > span:not(.document-file-icon) { font-size:11px; font-weight:400; color:#82919f; }
+body:has(.computer-desk) #dialog .document-file-picker input { width:100%; max-width:290px; min-height:31px; border:0; background:transparent; padding:0; font-size:11px; }
+.document-file-picker input::file-selector-button { background:#e3edf6; color:#315879; border:1px solid #c4d4e3; border-radius:3px; padding:5px 10px; cursor:pointer; margin-right:10px; font-size:11px; }
+.document-import-extra { font-size:11px; color:#6d8294; }
+.document-import-extra label { display:grid; gap:8px; margin-top:12px; }
+.document-import-extra summary { cursor:pointer; }
+.document-import-form > .primary { margin-left:auto; }
+body:has(.computer-desk) #import-result:not(:empty) { margin-top:20px; padding:17px; background:#f0f5fa; border:1px solid #d4e0ea; border-radius:4px; font-size:12px; }

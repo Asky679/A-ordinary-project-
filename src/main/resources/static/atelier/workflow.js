@@ -1,11 +1,14 @@
 
 import { request } from './api.js';
 import { $, $$, esc, options, empty, error, link, task, chips } from './ui.js';
-import { learning, renderReport } from './practice.js';
+import { learning, renderReport } from './practice.js?v=growth-archive-1';
 import { postingPath } from './job-sky-layout.js';
 import { filterDemo } from './auth.js';
+import { traceRun } from './interior-motion.js?v=task-interiors-3';
+import { activeResumeId, bindResumeChoice } from './resume-choice.js';
 
 const stages = ['读取简历','匹配岗位','创建练习','整理建议','生成学习路线'];
+const plannedStages = stages.map(label=>`<li>${label}</li>`).join('');
 
 export async function workflow(root,signal) {
   root.innerHTML = `<section class="workspace workflow-desk">
@@ -19,7 +22,8 @@ export async function workflow(root,signal) {
       <button class="quiet" type="button" data-jump-skills>查看技能图谱与学习路线 ↓</button>
     </form>
     <section class="panel workflow-journal" aria-label="准备流程记录">
-      <ol class="workflow-stages">${stages.map(label=>`<li>${label}</li>`).join('')}</ol>
+      <h2>准备流程</h2>
+      <ol class="workflow-stages">${plannedStages}</ol>
       <div id="workflow-result" aria-live="polite">${empty('准备好后，可以开始运行')}</div>
     </section>
     <section class="panel workflow-skills">
@@ -38,13 +42,21 @@ export async function workflow(root,signal) {
   ]);
   if (signal.aborted) return;
   const items = resumes.status==='fulfilled' ? filterDemo(resumes.value) : [];
-  form.elements.resumeId.innerHTML = options(items,'',item=>item.ownerName+' · '+item.targetRole);
+  form.elements.resumeId.innerHTML = options(items,activeResumeId(),item=>item.ownerName+' · '+item.targetRole);
   if (jobs.status==='fulfilled') form.elements.jobId.insertAdjacentHTML('beforeend',options(jobs.value,'',item=>item.title+' · '+item.company));
   $('.workflow-status',form).textContent = status.status==='fulfilled' ?
     (status.value.mode==='LANGCHAIN4J_ONLINE' ? '在线模型' : '本地推理')+' · '+(status.value.mcpEnabled?'已配置 MCP 岗位源':'使用项目岗位源')
     : '服务状态暂时不可读取';
   const skills = $('.workflow-skills',root);
-  bindSkills(skills,items,signal);
+  bindResumeChoice(form.elements.resumeId,items,signal,{onChange:()=>{
+    const resume = $('select[name="resumeId"]',skills);
+    resume.value = form.elements.resumeId.value;
+    resume.dispatchEvent(new Event('change'));
+  }});
+  bindSkills(skills,items,signal,id=>{
+    form.elements.resumeId.value = id;
+    form.elements.resumeId.dispatchEvent(new Event('change'));
+  });
   $('[data-jump-skills]',form).onclick = ()=>{
     $('h2',skills).focus({preventScroll:true});
     skills.scrollIntoView({block:'start'});
@@ -54,34 +66,86 @@ export async function workflow(root,signal) {
     return;
   }
   button.disabled = false;
+
+  let run;
   form.addEventListener('submit',task(button,async()=>{
-    const payload = {resumeId:Number(form.elements.resumeId.value),jobId:Number(form.elements.jobId.value)||null,intent:'full-workflow'};
+    const payload = {resumeId:Number(form.elements.resumeId.value),jobId:Number(form.elements.jobId.value)||null};
+    const signature = JSON.stringify(payload);
     const journal = $('.workflow-journal',root);
+    const runStages = $('.workflow-stages',journal);
+    if (!run || run.signature !== signature || run.next === stages.length) {
+      run = {signature,next:0,resume:null,recommendations:[],jobId:payload.jobId};
+      runStages.innerHTML = stages.map((label,index)=>`<li data-run-state="waiting"><button type="button" data-run-index="${index}" disabled><span>${index+1}</span>${label}</button><small>等待执行</small></li>`).join('');
+      output.innerHTML = '';
+    }
+    const selects = [...form.querySelectorAll('select, .resume-context button')];
+    selects.forEach(control=>control.disabled=true);
+    $('.run-error',output)?.remove();
     journal.dataset.phase = 'running';
-    output.innerHTML = '<p class="workflow-pending" role="status">正在运行准备流程，完成后会显示实际执行记录。</p>';
+    button.textContent = '正在准备…';
+    let step;
     try {
-      const result = await request('/agent/run',{method:'POST',data:payload,signal});
-      if (signal.aborted) return;
+      while (run.next < stages.length) {
+        step = runStages.children[run.next];
+        step.dataset.runState = 'running';
+        $('small',step).textContent = '正在执行';
+        let body;
+        if (run.next === 0) {
+          run.resume = await request('/resumes/'+payload.resumeId,{signal});
+          body = `<h3>${esc(run.resume.ownerName)}</h3><p>${esc(run.resume.targetRole)}</p><div class="chips">${chips(run.resume.skills || [])}</div>`;
+        } else if (run.next === 1) {
+          run.recommendations = await request('/jobs/recommend?'+new URLSearchParams({resumeId:payload.resumeId,limit:5}),{signal});
+          run.jobId ||= run.recommendations[0]?.job?.id;
+          body = run.recommendations.length ? run.recommendations.map(({job})=>link(postingPath(job.id),job.title+' · '+job.company,'row')).join('') : '<p>暂时没有匹配岗位。可以在左侧指定目标岗位后重新开始。</p>';
+        } else if (run.next === 2) {
+          if (!run.jobId) throw new Error('还没有目标岗位，请先选择一个岗位。');
+          const session = await request('/interviews',{method:'POST',signal,data:{resumeId:payload.resumeId,jobId:run.jobId,difficulty:'标准',interviewMode:'综合面'}});
+          body = link('interview?work=1&session='+encodeURIComponent(session.id),'继续这场面试','button primary');
+        } else if (run.next === 3) {
+          const diagnosis = await request('/diagnoses',{method:'POST',signal,data:{resumeId:payload.resumeId,jobId:run.jobId}});
+          const panel = document.createElement('div');
+          renderReport(panel,diagnosis);
+          body = panel.innerHTML;
+        } else {
+          const path = await request('/learning-paths',{method:'POST',signal,data:{resumeId:payload.resumeId,targetRole:run.resume.targetRole}});
+          body = learning(path);
+        }
+        if (signal.aborted) return;
+        output.insertAdjacentHTML('beforeend',`<article class="run-deliverable" data-run-result="${run.next}"><h2>${stages[run.next]}</h2>${body}</article>`);
+        step.dataset.runState = 'done';
+        $('small',step).textContent = '已完成';
+        $('button',step).disabled = false;
+        run.next++;
+        traceRun(journal,signal);
+      }
       journal.dataset.phase = 'ready';
-      $('.workflow-stages',root).innerHTML = (result.steps || []).map(step=>`<li><strong>${esc(step.title)}</strong><small>${esc(step.durationMs)} ms</small><p>${esc(step.detail)}</p></li>`).join('');
-      output.innerHTML = `<div class="workflow-summary"><h2>准备建议</h2><p>${esc(result.summary)}</p>
-        ${result.interview ? link('interview?work=1&session='+encodeURIComponent(result.interview.id),'打开已创建的面试 →','button primary'):''}
-        ${result.recommendations?.length ? `<h3>可探索的岗位</h3><div class="stack">${result.recommendations.map(({job})=>link(postingPath(job.id),job.title+' · '+job.company,'row')).join('')}</div>`:''}
-      </div>
-      ${result.diagnosis ? '<details class="disclosure"><summary>查看本次简历分析</summary><div id="workflow-diagnosis"></div></details>' : learning(result.learningPath)}`;
-      if (result.diagnosis) renderReport($('#workflow-diagnosis',output),result.diagnosis);
-    } catch (cause) {
+      button.textContent = '重新准备';
+    } catch(cause) {
       if (signal.aborted) return;
       journal.dataset.phase = 'error';
-      output.innerHTML = error(cause);
+      step.dataset.runState = 'error';
+      $('small',step).textContent = '执行未完成';
+      output.insertAdjacentHTML('beforeend',`<div class="run-error" role="alert">${error(cause)}<p>已完成的成果保留，点击“重试当前步骤”继续。</p></div>`);
+      button.textContent = '重试当前步骤';
+    } finally {
+      $('.run-error',output)?.removeAttribute('hidden');
+      selects.forEach(control=>control.disabled=false);
     }
   }));
+  $('.workflow-stages',root).addEventListener('click',event=>{
+    const step = event.target.closest('[data-run-index]');
+    if (!step || step.disabled) return;
+    const result = $('[data-run-result="'+step.dataset.runIndex+'"]',output);
+    result?.scrollIntoView({block:'nearest',behavior:'smooth'});
+  });
+
 }
 
-function bindSkills(panel,resumes,signal) {
+function bindSkills(panel,resumes,signal,onResumeChange) {
   const form = $('form',panel), target = $('.skill-graph-output',panel);
   const resume = form.elements.resumeId;
-  resume.insertAdjacentHTML('beforeend',options(resumes,'',item=>item.ownerName+' · '+item.targetRole));
+  resume.insertAdjacentHTML('beforeend',options(resumes,activeResumeId(),item=>item.ownerName+' · '+item.targetRole));
+  bindResumeChoice(resume,resumes,signal,{showGeneric:true,onChange:()=>onResumeChange(resume.value)});
   let revision = 0;
   form.onsubmit = task($('[type="submit"]',form),async()=>{
     const stamp = ++revision;

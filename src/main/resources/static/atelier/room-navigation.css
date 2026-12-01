@@ -1,0 +1,67 @@
+.quick-nav { --tray-bg:#182631; --tray-edge:#465d69; --tray-ink:#f4ead8; --tray-active:#344955; }
+body[data-route="studio"][data-layer="cover"] .quick-nav { --tray-bg:#2c211a; --tray-edge:#765e45; --tray-active:#49362a; }
+body[data-route="studio"][data-layer="work"] .quick-nav { --tray-bg:#f6eee1; --tray-edge:#b2a18d; --tray-ink:#2f3036; --tray-active:#ebdbc1; }
+body[data-route="interview"] .quick-nav { --tray-bg:#30241e; --tray-edge:#775b48; --tray-active:#503a2e; }
+body[data-route="growth"][data-layer="work"] .quick-nav { --tray-bg:#edf3e9; --tray-edge:#a6b8a5; --tray-ink:#243f34; --tray-active:#d8e8d4; }
+body[data-route="growth"][data-layer="cover"] .quick-nav { --tray-bg:#1b342d; --tray-edge:#507366; --tray-active:#2b4b40; }
+body[data-route="jobs"] .quick-nav { --tray-bg:#142a3f; --tray-edge:#4b6680; --tray-active:#284760; }
+body[data-route="project"] .quick-nav { --tray-bg:#1b2435; --tray-edge:#4a5d7b; --tray-active:#304565; }
+body[data-route] .bar .quick-nav nav {
+  box-sizing: border-box;
+  width: min(220px,calc(100vw - 28px));
+  max-height: min(450px,calc(100dvh - 95px));
+  overflow: auto;
+  padding: 6px;
+  background: var(--tray-bg);
+  color: var(--tray-ink);
+  border: 1px solid var(--tray-edge);
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #14141533;
+}
+body[data-route] .bar .quick-nav nav a {
+  display: grid;
+  grid-template-columns: 27px minmax(0,1fr) 12px;
+  gap: 8px;
+  min-height: 38px;
+  align-items: center;
+  padding: 4px 7px;
+  color: var(--tray-ink);
+  background: transparent;
+  border-radius: 6px;
+  font-size: .83rem;
+  outline-offset: -2px;
+  transition: background-color .16s ease;
+}
+body[data-route] .bar .quick-nav nav a:is(:hover,:focus-visible,[aria-current="page"]) { background: var(--tray-active); color: var(--tray-ink); }
+.quick-destination-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--icon-ink,#403625);
+  background: var(--icon-bg,#dfc59d);
+}
+.quick-destination-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
+[data-destination-icon="library"] { --icon-bg:#dabb9a; --icon-ink:#563c27; }
+[data-destination-icon="interview"] { --icon-bg:#e5ac8b; --icon-ink:#512e23; }
+[data-destination-icon="jobs"] { --icon-bg:#b2cbeb; --icon-ink:#263f65; }
+[data-destination-icon="growth"] { --icon-bg:#b9d7b1; --icon-ink:#294934; }
+[data-destination-icon="project"] { --icon-bg:#c1c9ef; --icon-ink:#303f67; }
+.quick-entry-arrow { opacity: 0; color: currentColor; font-size: .74rem; }
+.quick-nav a:is(:hover,:focus-visible,[aria-current]) .quick-entry-arrow { opacity: 1; }
+body[data-route="interview"] .gold-room-point { --seat-border:#adc3dc; --seat-panel:#182d43eb; --seat-ink:#eaf2ff; }
+body[data-route="interview"] .gold-room-point.gold-room-meeting { --seat-border:#e1b588; --seat-panel:#432a20eb; --seat-ink:#ffedda; }
+body[data-route="interview"] .gold-room-point > :is(span,b) {
+  color: var(--seat-ink);
+  border-color: var(--seat-border);
+  background: var(--seat-panel);
+}
+body[data-route="interview"] .gold-room-point:is(:hover,:focus-visible) > span { background: var(--seat-ink); color: var(--seat-panel); }
+body[data-route="interview"] .gold-room-actions .gold-room-primary { background: #dce9f5; color: #1d334a; border-color: #adc3dc; }
+body[data-route="interview"] .gold-room-actions .gold-room-secondary { background: #472d22cc; color: #ffe3c9; border-color: #e1b588; }
+.interview-scene[data-cafe-room="window"] figcaption { background: linear-gradient(transparent,#111d31e8); }
+.interview-scene[data-cafe-room="meeting"] figcaption { background: linear-gradient(transparent,#28170ff0); }
+.interview-scene[data-cafe-room] figcaption p { color: #f3e8dc; }
+body[data-route="project"] .gold-room-point > :is(span,b) { background: #1b2d4be8; border-color: #a0b7e9; color: #edf3ff; }
+body[data-route="project"] .gold-room-point:is(:hover,:focus-visible) > span { background: #c4d4fa; color: #182d52; }

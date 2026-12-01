@@ -1,5 +1,7 @@
 import { request } from './api.js';
-import { showDialog, task, notify, esc } from './ui.js';
+import { showDialog, confirmAction, task, notify, esc } from './ui.js';
+import { initLandingMotion, enterLanding } from './landing-motion.js';
+import { initAuthScene, playAuthEntrance, stopAuthEntrance } from './auth-motion.js';
 
 const TOKEN_KEY = 'careernav-auth-token';
 const gate = () => document.getElementById('auth-gate');
@@ -9,6 +11,7 @@ const logoutButton = () => document.getElementById('logout');
 const demoAdminButton = () => document.getElementById('demo-admin');
 let onAuthenticated = null;
 let currentUserValue = null;
+let syncAuthScene = () => {};
 
 function token() { return localStorage.getItem(TOKEN_KEY) || ''; }
 
@@ -106,7 +109,7 @@ async function openDemoAdmin() {
   }));
   const clearButton = panel.querySelector('[data-demo-clear]');
   clearButton.addEventListener('click', task(clearButton, async () => {
-    if (!confirm('确定清空全部演示账号下的简历、面试、诊断和成长故事吗？真实学生数据不会受影响。')) return;
+    if (!await confirmAction('确定清空全部演示账号下的简历、面试、诊断和成长故事吗？真实学生数据不会受影响。')) return;
     const result = await request('/admin/demo-data', { method: 'DELETE' });
     notify(`演示数据已清空：简历 ${result.resumes || 0} 份，面试 ${result.interviews || 0} 场。`);
     await load();
@@ -115,30 +118,57 @@ async function openDemoAdmin() {
   await load();
 }
 
-function showGate() {
+function setPanelOpen(open) {
   const panel = gate();
+  const card = panel.querySelector('.auth-card');
+  panel.dataset.open = String(open);
+  if (open && !card.open) {
+    card.showModal();
+    syncAuthScene();
+    card.focus({preventScroll:true});
+    playAuthEntrance(panel,true);
+  }
+  else if (!open && card.open) card.close();
+}
+
+function showGate(openLogin = false) {
+  const panel = gate();
+  if (!panel.hidden) return;
   panel.hidden = false;
   document.body.classList.add('auth-locked');
+  document.querySelector('.bar').inert = true;
   document.getElementById('content').hidden = true;
+  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
   applyUser(null);
-  errorBox().textContent = '';
-  document.querySelector('[data-auth-tab="login"]')?.focus();
+  selectTab('login');
+  panel.scrollTop = 0;
+  setPanelOpen(openLogin);
+  if (!openLogin) enterLanding(panel);
 }
 
 function hideGate(user) {
   gate().hidden = true;
+  setPanelOpen(false);
   document.body.classList.remove('auth-locked');
+  document.querySelector('.bar').inert = false;
   document.getElementById('content').hidden = false;
   applyUser(user);
 }
 
 function selectTab(name) {
+  stopAuthEntrance();
+  const registering = name === 'register';
   errorBox().textContent = '';
-  for (const button of document.querySelectorAll('[data-auth-tab]')) {
-    button.classList.toggle('active', button.dataset.authTab === name);
+  gate().dataset.mode = name;
+  document.getElementById('auth-title').textContent = registering ? '开启你的求职旅程' : '继续你的求职旅程';
+  document.getElementById('auth-note').textContent = registering
+    ? '创建账号，保存你的简历和练习记录。'
+    : '登录后继续整理简历、探索岗位和练习面试。';
+  for (const button of gate().querySelectorAll('[data-auth-tab]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.authTab === name));
   }
-  document.getElementById('login-form').hidden = name !== 'login';
-  document.getElementById('register-form').hidden = name !== 'register';
+  document.getElementById('login-form').hidden = registering;
+  document.getElementById('register-form').hidden = !registering;
 }
 
 async function submit(path, data) {
@@ -147,7 +177,9 @@ async function submit(path, data) {
     const result = await authFetch(path, { method: 'POST', body: JSON.stringify(data) });
     localStorage.setItem(TOKEN_KEY, result.token);
     hideGate(result.user);
+    document.body.dataset.authArrival = 'true';
     onAuthenticated?.();
+    document.getElementById('content').focus({preventScroll:true});
   } catch (error) {
     errorBox().textContent = error.message;
   }
@@ -170,26 +202,54 @@ export function dataKindLabel(item) {
 
 export async function initAuth(authenticatedCallback) {
   onAuthenticated = authenticatedCallback;
-  document.querySelectorAll('[data-auth-tab]').forEach(button => {
-    button.addEventListener('click', () => selectTab(button.dataset.authTab));
-  });
-  document.getElementById('login-form').addEventListener('submit', event => {
+  const panel = gate();
+  syncAuthScene = initAuthScene(panel);
+  initLandingMotion(panel);
+  for (const button of panel.querySelectorAll('[data-auth-open]')) {
+    button.onclick = () => {
+      if (button.dataset.destination) location.hash = button.dataset.destination;
+      selectTab(button.dataset.authOpen);
+      setPanelOpen(true);
+    };
+  }
+  panel.querySelectorAll('[data-auth-close]').forEach(button => { button.onclick = () => setPanelOpen(false); });
+  panel.querySelector('.auth-card').addEventListener('cancel', event => {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    submit('/login', { account: values.account, password: values.password });
+    setPanelOpen(false);
   });
-  document.getElementById('register-form').addEventListener('submit', event => {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+  for (const button of panel.querySelectorAll('.password-toggle')) {
+    button.onclick = () => {
+      const field = document.getElementById(button.getAttribute('aria-controls'));
+      const show = field.type === 'password';
+      field.type = show ? 'text' : 'password';
+      button.textContent = show ? '隐藏' : '显示';
+      button.setAttribute('aria-pressed', String(show));
+    };
+  }
+  panel.querySelectorAll('[data-auth-tab]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      selectTab(button.dataset.authTab);
+      playAuthEntrance(panel,false);
+    });
+  });
+  const login = document.getElementById('login-form');
+  const register = document.getElementById('register-form');
+  login.addEventListener('submit', task(login.querySelector('[type="submit"]'), async () => {
+    const values = Object.fromEntries(new FormData(login));
+    await submit('/login', { account: values.account, password: values.password });
+  }));
+  register.addEventListener('submit', task(register.querySelector('[type="submit"]'), async () => {
+    const values = Object.fromEntries(new FormData(register));
     if (values.password !== values.confirmPassword) {
       errorBox().textContent = '两次输入的密码不一致';
       return;
     }
-    submit('/register', {
+    await submit('/register', {
       username: values.username, email: values.email,
       password: values.password, displayName: values.displayName
     });
-  });
+  }));
   demoAdminButton()?.addEventListener('click', openDemoAdmin);
   document.getElementById('demo-toggle').addEventListener('click', () => {
     const showing = localStorage.getItem('careernav-show-demo-data') === 'true';
@@ -202,18 +262,20 @@ export async function initAuth(authenticatedCallback) {
     localStorage.removeItem(TOKEN_KEY);
     showGate();
   });
-  window.addEventListener('careernav:unauthorized', showGate);
+  window.addEventListener('careernav:unauthorized', () => showGate(true));
   if (!token()) {
-    showGate();
+    showGate(Boolean(location.hash && location.hash !== '#home' || location.search));
     return false;
   }
+  let user;
   try {
-    const user = await authFetch('/me');
-    hideGate(user);
-    return true;
+    user = await authFetch('/me');
   } catch {
     localStorage.removeItem(TOKEN_KEY);
     showGate();
     return false;
   }
+  hideGate(user);
+  onAuthenticated?.();
+  return true;
 }

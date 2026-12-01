@@ -15,7 +15,9 @@ It never prints or writes the API key.
 """
 from __future__ import annotations
 
+import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -62,13 +64,28 @@ def main() -> int:
         return 1
 
     env = dict(os.environ)
-    env.update(DEFAULTS)
-    port = env.get("SERVER_PORT", "8080")
+    for key, value in DEFAULTS.items():
+        env.setdefault(key, value)
+    try:
+        port = int(env.get("SERVER_PORT", "8080"))
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        print("SERVER_PORT must be between 1 and 65535", file=sys.stderr)
+        return 1
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            probe.bind(("0.0.0.0", port))
+    except OSError as error:
+        print(f"Port {port} is unavailable. Set SERVER_PORT to an available port. ({error})", file=sys.stderr)
+        return 1
     log = ROOT / "target" / f"app-{port}.log"
     err_log = ROOT / "target" / f"app-{port}.err.log"
     agent = load_agent_env()
     for key in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL"):
-        if agent.get(key):
+        if key not in os.environ and agent.get(key):
             env[key] = agent[key]
 
     if not env.get("OPENAI_API_KEY"):
@@ -94,18 +111,22 @@ def main() -> int:
     print("started Spring Boot: pid " + str(process.pid))
     print("logs: " + str(log) + " | " + str(err_log))
     deadline = time.time() + 90
-    import urllib.error
     import urllib.request
     while time.time() < deadline:
+        result = process.poll()
+        if result is not None:
+            print(f"Spring Boot exited with code {result}; see the logs above.", file=sys.stderr)
+            return result or 1
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as response:
-                if response.status == 200:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=3) as response:
+                health = json.load(response).get("data", {})
+                if health.get("service") == "careernav" and health.get("status") == "UP":
                     print(f"ready: http://localhost:{port}")
                     return 0
         except Exception:  # noqa: BLE001 - still booting
             time.sleep(2)
     print("still starting after 90s, check the log files")
-    return 0
+    return 1
 
 
 if __name__ == "__main__":

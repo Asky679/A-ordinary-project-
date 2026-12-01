@@ -1,7 +1,11 @@
 import { bindBlueprint } from './interview-blueprint.js';
 import { request } from './api.js';
 import { filterDemo, dataKindLabel } from './auth.js';
-import { $, $$, esc, date, options, empty, link, task, notify } from './ui.js';
+import { $, $$, esc, date, options, empty, link, task, notify, confirmAction } from './ui.js';
+import { playHarborSequence, revealHarborPanel } from './harbor-motion.js';
+import { unfoldRecord } from './interior-motion.js?v=task-interiors-3';
+import { activeResumeId, bindResumeChoice } from './resume-choice.js';
+import { cafeSeatArt, cafeWaitDots, mountCafeSession } from './cafe-session.js?v=dialogue-3';
 
 const answerDrafts = new Map();
 const advisoryFeedback = value => String(value || '')
@@ -68,36 +72,71 @@ function inferInterviewLevel(job) {
 }
 
 export async function interview(root, signal, query) {
+  const prepRoom = query.get('room') === 'meeting' ? 'meeting' : 'window';
+  const difficulty = prepRoom === 'meeting' ? '压力' : '标准';
   root.innerHTML = `
-    <div class="workspace columns interview-layout">
-      <div class="panel" id="interview-settings">${empty('正在读取面试资料')}</div>
-      <section class="panel transcript" id="interview-chat">${empty('面试尚未开始','选一份简历和一个目标岗位，开启练习。')}</section>
+    <div class="workspace columns interview-layout" data-interview-view="setup">
+      <div class="panel" id="interview-settings" tabindex="0" role="region" aria-label="面试准备与练习记录">
+        <div class="cafe-prep-loader">
+          <p role="status">${cafeWaitDots} ${query.has('session') ? '正在打开练习记录' : '正在读取面试资料'}</p>
+          <div class="cafe-prep-placeholder" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+      <section class="panel transcript" id="interview-chat" hidden></section>
+      <figure class="interview-scene" aria-labelledby="cafe-scene-title">
+        <img src="/atelier/visuals/${cafeSeatArt(prepRoom)}" alt="" class="cafe-table-art">
+        <figcaption><strong id="cafe-scene-title"></strong><p>先选简历和岗位，再确认面试方式和项目线索。</p></figcaption>
+      </figure>
     </div>`;
-  const difficulty = query.get('room') === 'meeting' ? '压力' : '标准';
+  const layout = $('.interview-layout',root);
   const settings = $('#interview-settings',root), chat = $('#interview-chat',root);
-  if (!query.has('session')) {
-    chat.classList.add('cafe-table');
-    chat.insertAdjacentHTML('afterbegin',`<img src="/atelier/visuals/cafe-${difficulty==='压力'?'meeting':'window'}-small.webp" alt="" class="cafe-table-art">`);
+  const scene = $('.interview-scene',layout);
+  const sceneImage = $('img',scene);
+  const sceneTitle = $('#cafe-scene-title',scene);
+  const sceneHint = $('figcaption p',scene);
+  let seat;
+  function showRoom(room) {
+    const src = '/atelier/visuals/'+cafeSeatArt(room);
+    if (sceneImage.getAttribute('src') !== src) sceneImage.src = src;
+    scene.dataset.cafeRoom = room;
+    layout.dataset.cafeRoom = room;
+    sceneTitle.textContent = room === 'meeting' ? '里间卡座 · 压力练习' : '窗边圆桌 · 标准练习';
   }
+  function placeChat(view) {
+    layout.dataset.interviewView = view;
+    chat.hidden = view === 'setup';
+    scene.hidden = view === 'summary';
+    sceneHint.hidden = view !== 'setup';
+    if (view === 'active') {
+      if (settings.previousElementSibling !== chat) settings.before(chat);
+    } else if (chat.previousElementSibling !== settings) {
+      chat.before(settings);
+    }
+    if (view === 'setup') showRoom(prepRoom);
+  }
+  showRoom(prepRoom);
+  const selectedJob = query.get('job');
+  const jobs = [];
+  const jobRequest = request('/jobs?limit=200',{signal})
+    .then(items=>({items}),()=>({items:[],failed:true}));
   const responses = await Promise.allSettled([
-    request('/resumes',{signal}), request('/jobs?limit=200',{signal}), request('/interviews',{signal})
+    request('/resumes',{signal}), request('/interviews',{signal})
   ]);
   if (signal.aborted) return;
-  const [resumeRows,jobs,sessionRows]=responses.map(result=>result.status==='fulfilled'?result.value:[]);
+  const [resumeRows,sessionRows]=responses.map(result=>result.status==='fulfilled'?result.value:[]);
   const resumes=filterDemo(resumeRows);
   const sessions=filterDemo(sessionRows);
   const unavailable=responses.some(result=>result.status==='rejected');
-  const selectedJob = query.get('job');
-  if (selectedJob && !jobs.some(job => String(job.id) === selectedJob)) {
-    const selected = await request('/jobs/'+encodeURIComponent(selectedJob),{signal}).catch(()=>null);
-    if(selected) jobs.unshift(selected);
-  }
-  if (signal.aborted) return;
-  settings.innerHTML = `<details class="interview-setup" open>
+  settings.innerHTML = `<button class="quiet" type="button" data-cafe-settings-back hidden>↑ 返回对话</button><details class="interview-setup" open>
     <summary>安排本场练习</summary>
     <form class="flow" id="interview-start">
+      <ol class="interview-prep-steps" aria-label="准备步骤"><li>确认岗位</li><li>选择面试方式</li><li>确认项目线索</li></ol>
+      <div class="prep-page" data-prep-page="0">
       <label>练习用的简历<select name="resumeId" required><option value="">选择简历</option>${options(resumes, '', item => item.ownerName+' · '+item.targetRole)}</select></label>
-      <label>目标岗位<select name="jobId" required><option value="">选择岗位</option>${options(jobs, selectedJob, item => item.title+' · '+item.company)}</select></label>
+      <label>目标岗位<select name="jobId" required disabled><option value="">正在读取岗位…</option></select></label>
+      <p class="muted" data-job-status role="status" hidden></p>
+      </div>
+      <div class="prep-page" data-prep-page="1">
       <label>按什么岗位级别评估<select name="targetLevel"><option>初级</option><option selected>中级</option><option>高级</option><option>架构师</option></select><small>系统会先按岗位推断，你可以手动调整；问题深度会随级别变化。</small></label>
       <fieldset class="interview-mode-fieldset">
         <legend>选择面试类型</legend>
@@ -106,8 +145,10 @@ export async function interview(root, signal, query) {
         </div>
         <small id="interview-mode-help">${interviewModeOptions[0][3]}</small>
       </fieldset>
-      <p id="chosen-room" class="chosen-room">${difficulty==='压力'?'里间会议桌 · 压力练习':'窗边圆桌 · 标准练习'}</p>
+      <p id="chosen-room" class="chosen-room">${difficulty==='压力'?'里间卡座 · 压力练习':'窗边圆桌 · 标准练习'}</p>
+      </div>
       ${unavailable?'<p class="muted">部分资料暂时无法加载，可以刷新重试。</p>':''}
+      <div class="prep-page" data-prep-page="2">
       <details class="evidence-guide" id="guided-evidence" open>
         <summary>面试前 60 秒：确认项目线索 <small>不需要填写九模块</small></summary>
         <p class="muted">先点选你已经确认的事实。接口、数据、故障和取舍会在面试中继续追问。</p>
@@ -119,8 +160,10 @@ export async function interview(root, signal, query) {
         <fieldset><legend>4. 你能提供哪些证据（可选）</legend><div class="guide-chips">${guideChips('guideProof',guideProofOptions)}</div></fieldset>
         <details class="guide-claim"><summary>可选：补充一段最想讲清的项目事实</summary><textarea name="guideClaim" rows="3" placeholder="系统会从简历自动带出建议，你可以修改。"></textarea></details>
       </details>
-      <button class="button primary" type="submit">开始引导式面试</button>
       <div id="interview-blueprint"></div>
+      </div>
+      <p class="cafe-start-notice" role="status"></p>
+      <div class="prep-navigation"><button class="quiet" type="button" data-prep-back>上一步</button><button class="button primary" type="button" data-prep-next>下一步</button><button class="button primary cafe-start" type="submit"><span>开始引导式面试</span><span>${cafeWaitDots} 正在安排本场练习</span></button></div>
       ${resumes.length ? '' : link('studio?work=1','先写一份简历 ↗','text-link')}
     </form>
     </details>
@@ -139,7 +182,7 @@ export async function interview(root, signal, query) {
         <button class="quiet danger clear-all-memory" type="button">一键删除故事和练习记录</button>
       </div>
     </details>
-    <details class="interview-history" open hidden>
+    <details class="interview-history" hidden>
       <summary>练习记录</summary><div class="stack"></div>
       <button class="quiet danger history-clear" type="button">一键删除全部练习记录</button>
     </details>
@@ -152,6 +195,45 @@ export async function interview(root, signal, query) {
     </details>
     <p class="session-load-status muted" role="status" hidden></p>`;
   const form = $('#interview-start',settings);
+  const chosenResume = [query.get('resume'),activeResumeId()].find(id=>resumes.some(item=>String(item.id)===id));
+  if (chosenResume) form.elements.resumeId.value = chosenResume;
+  bindResumeChoice(form.elements.resumeId,resumes,signal);
+  const pages = $$('[data-prep-page]',form), steps = $$('.interview-prep-steps li',form);
+  const back = $('[data-prep-back]',form), next = $('[data-prep-next]',form);
+  const start = $('[type="submit"]',form);
+  const startNotice = $('.cafe-start-notice',form);
+  let prepStep = 0;
+  function showPrep(i, moveFocus = false) {
+    const direction = Math.sign(i - prepStep);
+    prepStep = i;
+    startNotice.textContent = '';
+    pages.forEach((page,index)=>page.hidden = index !== i);
+    steps.forEach((step,index)=>{
+      if (index === i) step.setAttribute('aria-current','step');
+      else step.removeAttribute('aria-current');
+      step.toggleAttribute('data-complete',index < i);
+    });
+    back.hidden = i === 0;
+    next.hidden = i === pages.length - 1;
+    start.hidden = !next.hidden;
+    if (moveFocus) {
+      settings.scrollTop = 0;
+      const first = i === 0 ? form.elements.jobId : $('select,button,summary',pages[i]);
+      first?.focus({preventScroll:true});
+      playHarborSequence(form,timeline=>timeline.from(pages[i],{x:direction*14,opacity:.56,duration:.32}),signal);
+    }
+  }
+  back.onclick = ()=>showPrep(prepStep-1,true);
+  next.onclick = ()=>{
+    if (prepStep === 0 && !form.elements.resumeId.value) {
+      if (resumes.length) $('.resume-context button',form).click();
+      else form.elements.resumeId.reportValidity();
+      return;
+    }
+    if (prepStep === 0 && (form.elements.jobId.disabled || !form.elements.jobId.reportValidity())) return;
+    showPrep(prepStep+1,true);
+  };
+  showPrep(0);
   const setup = $('.interview-setup',settings), historyPanel = $('.interview-history',settings);
   const status = $('.session-load-status',settings);
   const storyPanel = $('.candidate-stories',settings);
@@ -229,11 +311,13 @@ export async function interview(root, signal, query) {
 
   function resetInterviewWorkspace() {
     sessions.splice(0,sessions.length);
+    seat?.dispose();
+    seat = null;
     chat.dataset.session = '';
-    chat.classList.add('cafe-table');
-    chat.innerHTML = empty('??????','????????????????');
+    placeChat('setup');
+    chat.replaceChildren();
     setup.open = true;
-    $('summary',setup).textContent = '??????';
+    $('summary',setup).textContent = '安排本场练习';
     const path = new URLSearchParams(location.hash.split('?')[1] || '');
     path.delete('session');
     path.set('work','1');
@@ -247,13 +331,13 @@ export async function interview(root, signal, query) {
     $('.trash-count',trashPanel).textContent = (storyItems.length + sessionItems.length) ? `${storyItems.length + sessionItems.length} ?` : '';
     trashPanel.hidden = !(storyItems.length || sessionItems.length);
     trashStoryList.innerHTML = storyItems.length ? storyItems.map(story=>`<div class="trash-item">
-      <div><strong>${esc(story.title || '????')}</strong><small>${esc(story.projectName || '')} ? ${story.deletedAt ? esc(date(story.deletedAt))+' ??' : '???'}</small></div>
-      <div class="trash-actions"><button class="quiet" type="button" data-trash-story-restore="${esc(story.id)}">??</button><button class="quiet danger" type="button" data-trash-story-delete="${esc(story.id)}">????</button></div>
-    </div>`).join('') : '<p class="muted">????????</p>';
+      <div><strong>${esc(story.title || '面试故事')}</strong><small>${[story.projectName,story.deletedAt && date(story.deletedAt), '已删除'].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <div class="trash-actions"><button class="quiet" type="button" data-trash-story-restore="${esc(story.id)}">恢复</button><button class="quiet danger" type="button" data-trash-story-delete="${esc(story.id)}">永久删除</button></div>
+    </div>`).join('') : '<p class="muted">没有已删除的故事</p>';
     trashSessionList.innerHTML = sessionItems.length ? sessionItems.map(item=>`<div class="trash-item">
-      <div><strong>${esc(item.jobTitle)}</strong><small>${esc(item.interviewMode || '???')} ? ${item.deletedAt ? esc(date(item.deletedAt))+' ??' : '???'}</small></div>
-      <div class="trash-actions"><button class="quiet" type="button" data-trash-session-restore="${esc(item.id)}">??</button><button class="quiet danger" type="button" data-trash-session-delete="${esc(item.id)}">????</button></div>
-    </div>`).join('') : '<p class="muted">??????????</p>';
+      <div><strong>${esc(item.jobTitle)}</strong><small>${[item.interviewMode || '综合面',item.deletedAt && date(item.deletedAt),'已删除'].filter(Boolean).map(esc).join(' · ')}</small></div>
+      <div class="trash-actions"><button class="quiet" type="button" data-trash-session-restore="${esc(item.id)}">恢复</button><button class="quiet danger" type="button" data-trash-session-delete="${esc(item.id)}">永久删除</button></div>
+    </div>`).join('') : '<p class="muted">没有已删除的练习</p>';
   }
 
   async function loadTrash() {
@@ -317,7 +401,7 @@ export async function interview(root, signal, query) {
   const storyClear = $('.story-clear',storyPanel);
   storyClear.addEventListener('click',task(storyClear,async()=>{
     if (!storyResumeId) throw new Error('\u8bf7\u5148\u9009\u62e9\u7b80\u5386\u3002');
-    if (!confirm('\u786e\u5b9a\u5c06\u5168\u90e8\u6545\u4e8b\u79fb\u5165\u56de\u6536\u7ad9\u5417\uff1f')) return;
+    if (!await confirmAction('\u786e\u5b9a\u5c06\u5168\u90e8\u6545\u4e8b\u79fb\u5165\u56de\u6536\u7ad9\u5417\uff1f')) return;
     const count = await request('/stories?resumeId='+encodeURIComponent(storyResumeId),{method:'DELETE',signal});
     await loadStories(storyResumeId);
     await loadTrash();
@@ -326,7 +410,7 @@ export async function interview(root, signal, query) {
 
   const clearAllMemory = $('.clear-all-memory',storyPanel);
   clearAllMemory.addEventListener('click',task(clearAllMemory,async()=>{
-    if (!confirm('\u786e\u5b9a\u5220\u9664\u6545\u4e8b\u5e93\u548c\u5168\u90e8\u7ec3\u4e60\u8bb0\u5f55\u5417\uff1f')) return;
+    if (!await confirmAction('\u786e\u5b9a\u5220\u9664\u6545\u4e8b\u5e93\u548c\u5168\u90e8\u7ec3\u4e60\u8bb0\u5f55\u5417\uff1f')) return;
     if (storyResumeId) await request('/stories?resumeId='+encodeURIComponent(storyResumeId),{method:'DELETE',signal});
     await request('/interviews',{method:'DELETE',signal});
     resetInterviewWorkspace();
@@ -337,7 +421,7 @@ export async function interview(root, signal, query) {
 
   const historyClear = $('.history-clear',historyPanel);
   historyClear.addEventListener('click',task(historyClear,async()=>{
-    if (!confirm('\u786e\u5b9a\u5c06\u5168\u90e8\u7ec3\u4e60\u8bb0\u5f55\u79fb\u5165\u56de\u6536\u7ad9\u5417\uff1f')) return;
+    if (!await confirmAction('\u786e\u5b9a\u5c06\u5168\u90e8\u7ec3\u4e60\u8bb0\u5f55\u79fb\u5165\u56de\u6536\u7ad9\u5417\uff1f')) return;
     const count = await request('/interviews',{method:'DELETE',signal});
     resetInterviewWorkspace();
     await loadTrash();
@@ -358,7 +442,7 @@ export async function interview(root, signal, query) {
     const storyRemove = event.target.closest('[data-trash-story-delete]');
     if (storyRemove) {
       task(storyRemove,async()=>{
-        if (!confirm('\u786e\u5b9a\u6c38\u4e45\u5220\u9664\u8fd9\u6761\u6545\u4e8b\u5417\uff1f')) return;
+        if (!await confirmAction('\u786e\u5b9a\u6c38\u4e45\u5220\u9664\u8fd9\u6761\u6545\u4e8b\u5417\uff1f')) return;
         await request('/stories/'+encodeURIComponent(storyRemove.dataset.trashStoryDelete)+'/permanent',{method:'DELETE',signal});
         await loadTrash();
         notify('\u6545\u4e8b\u5df2\u6c38\u4e45\u5220\u9664\u3002');
@@ -378,7 +462,7 @@ export async function interview(root, signal, query) {
     const sessionRemove = event.target.closest('[data-trash-session-delete]');
     if (sessionRemove) {
       task(sessionRemove,async()=>{
-        if (!confirm('\u786e\u5b9a\u6c38\u4e45\u5220\u9664\u8fd9\u6761\u7ec3\u4e60\u8bb0\u5f55\u5417\uff1f')) return;
+        if (!await confirmAction('\u786e\u5b9a\u6c38\u4e45\u5220\u9664\u8fd9\u6761\u7ec3\u4e60\u8bb0\u5f55\u5417\uff1f')) return;
         await request('/interviews/'+encodeURIComponent(sessionRemove.dataset.trashSessionDelete)+'/permanent',{method:'DELETE',signal});
         await loadTrash();
         notify('\u7ec3\u4e60\u8bb0\u5f55\u5df2\u6c38\u4e45\u5220\u9664\u3002');
@@ -388,7 +472,7 @@ export async function interview(root, signal, query) {
 
   const emptyTrash = $('.empty-trash',trashPanel);
   emptyTrash.addEventListener('click',task(emptyTrash,async()=>{
-    if (!confirm('\u786e\u5b9a\u6c38\u4e45\u6e05\u7a7a\u56de\u6536\u7ad9\u5417\uff1f\u8fd9\u4e0d\u80fd\u64a4\u9500\u3002')) return;
+    if (!await confirmAction('\u786e\u5b9a\u6c38\u4e45\u6e05\u7a7a\u56de\u6536\u7ad9\u5417\uff1f\u8fd9\u4e0d\u80fd\u64a4\u9500\u3002')) return;
     if (storyResumeId) await request('/stories/trash?resumeId='+encodeURIComponent(storyResumeId),{method:'DELETE',signal});
     await request('/interviews/trash',{method:'DELETE',signal});
     await loadTrash();
@@ -487,11 +571,17 @@ export async function interview(root, signal, query) {
   function showSession(session, moveFocus) {
     if (signal.aborted) return;
     const index = sessions.findIndex(item => item.id === session.id);
+    const changedStatus = index < 0 || sessions[index].status !== session.status;
     if (index >= 0) sessions.splice(index,1);
     sessions.unshift(session);
-    if (chat.dataset.session !== String(session.id)) setup.open = false;
-    $('summary',setup).textContent = (session.interviewMode || '综合面')+' · '+session.difficulty;    loadStories(session.resumeId);
-    loadTrash();
+    const sameSession = chat.dataset.session === String(session.id);
+    const hasFocus = chat.contains(document.activeElement);
+    if (!sameSession) setup.open = false;
+    $('summary',setup).textContent = (session.interviewMode || '综合面')+' · '+session.difficulty;
+    if (!sameSession || changedStatus) {
+      loadStories(session.resumeId);
+      loadTrash();
+    }
 
     if (moveFocus) {
       const path = new URLSearchParams(location.hash.split('?')[1]);
@@ -500,13 +590,42 @@ export async function interview(root, signal, query) {
       history.replaceState(history.state,'','#interview?'+path);
     }
     status.hidden = true;
-    chat.classList.remove('cafe-table');
-    renderChat(chat,session,signal,showSession,moveFocus);
+    const active = session.status !== 'COMPLETED';
+    placeChat(active ? 'active' : 'summary');
+    if (active) {
+      if (!sameSession || !seat) {
+        seat?.dispose();
+        const level = session.difficulty || '';
+        const isPressure = level.includes('压力') || (query.get('room') === 'meeting' && !level.includes('标准'));
+        const room = isPressure ? 'meeting' : 'window';
+        showRoom(room);
+        seat = mountCafeSession(chat,{
+          signal,room,settings,onUpdate:updated=>showSession(updated,true),formatFeedback:advisoryFeedback,
+          send:(item,answer)=>request('/interviews/'+item.id+'/answers',{method:'POST',data:{
+            answer,questionAt:item.messages?.findLast(message=>message.role==='assistant')?.timestamp
+          },signal}),
+          undo:item=>undoInterview(item,signal),drafts:answerDrafts
+        });
+      }
+      chat.dataset.session = session.id;
+      seat.update(session);
+      if (!sameSession && moveFocus) {
+        chat.scrollIntoView({block:'nearest'});
+        seat.focus();
+      }
+    } else {
+      const hadSeat = Boolean(seat);
+      seat?.dispose();
+      seat = null;
+      renderInterviewSummary(chat,session,signal,showSession,moveFocus && (!hadSeat || hasFocus));
+    }
     updateHistory(session.id);
   }
 
   updateHistory();
   form.addEventListener('submit',task($('[type="submit"]',form),async () => {
+    if (prepStep !== pages.length-1) return;
+    startNotice.textContent = '';
     const revision = ++viewRevision;
     const values = new FormData(form);
     const projects = selectedResumeProjects();
@@ -541,21 +660,27 @@ export async function interview(root, signal, query) {
       difficulty:`${targetLevel} · ${difficulty}`,interviewMode:String(values.get('interviewMode') || '综合面'),projectEvidence
     }});
     if (revision === viewRevision) showSession(session,true);
+  },cause=>{
+    startNotice.textContent = cause.status === 400
+      ? cause.message : '暂时无法开始练习。已保留你的选择，可以重试。';
   }));
-  historyPanel.addEventListener('click',event => {
+  historyPanel.addEventListener('click',async event => {
     const remove = event.target.closest('[data-delete-session]');
     if (remove) {
       const id = String(remove.dataset.deleteSession);
       const item = sessions.find(session => String(session.id) === id);
-      if (!item || !confirm(`删除「${item.jobTitle}」的这条历史对话？`)) return;
+      if (!item || !await confirmAction(`删除「${item.jobTitle}」的这条历史对话？`)) return;
+      if (signal.aborted) return;
       task(remove,async () => {
         await request('/interviews/'+encodeURIComponent(id),{method:'DELETE',signal});
         const index = sessions.findIndex(session => String(session.id) === id);
         if (index >= 0) sessions.splice(index,1);
         if (chat.dataset.session === id) {
+          seat?.dispose();
+          seat = null;
           chat.dataset.session = '';
-          chat.classList.add('cafe-table');
-          chat.innerHTML = empty('面试尚未开始','选一份简历和目标岗位，开启练习。');
+          placeChat('setup');
+          chat.replaceChildren();
           setup.open = true;
           $('summary',setup).textContent = '安排本场练习';
           const path = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -578,6 +703,26 @@ export async function interview(root, signal, query) {
     })();
   });
 
+  jobRequest.then(async({items,failed})=>{
+    if (signal.aborted) return;
+    if (selectedJob && !items.some(job=>String(job.id) === selectedJob)) {
+      const selected = await request('/jobs/'+encodeURIComponent(selectedJob),{signal}).catch(()=>null);
+      if (selected) items.unshift(selected);
+    }
+    if (signal.aborted) return;
+    jobs.push(...items);
+    const jobSelect = form.elements.jobId;
+    const jobStatus = $('[data-job-status]',form);
+    jobSelect.innerHTML = '<option value="">选择岗位</option>' + options(jobs,selectedJob,item=>item.title+' · '+item.company);
+    jobSelect.disabled = !jobs.length;
+    if (failed || !jobs.length || (selectedJob && !jobSelect.value)) {
+      jobStatus.textContent = failed ? '岗位列表暂时无法读取，可以刷新后重试。'
+        : jobs.length ? '原来选择的岗位不可用，请重新选择。' : '目前没有可选岗位。';
+      jobStatus.hidden = false;
+    }
+    if (jobSelect.value) jobSelect.dispatchEvent(new Event('change'));
+  });
+
   const explicit = query.get('session');
   if (explicit) {
     try {
@@ -593,38 +738,55 @@ export async function interview(root, signal, query) {
   } else if (!selectedJob && !query.has('room')) {
     const recent = sessions.find(item => item.status === 'IN_PROGRESS');
     if (recent) showSession(recent,false);
+    else if (chosenResume) loadStories(chosenResume).then(loadTrash);
+  } else if (chosenResume) {
+    loadStories(chosenResume).then(loadTrash);
   }
 }
 
-function renderChat(chat, session, signal, onUpdate, moveFocus) {
-  chat.dataset.session = session.id;
-  const finished = session.status === 'COMPLETED';
-  const mode = session.interviewMode || '综合面';
-  const draftKey = session.id+':'+session.currentRound;
+function interviewFeedback(session) {
+  return advisoryFeedback((session.messages || []).findLast(message => message.role === 'user' && message.feedback)?.feedback);
+}
+
+function previousQuestions(session) {
   const messages = session.messages || [];
-  const latestFeedback = advisoryFeedback(messages.findLast(message => message.role === 'user' && message.feedback)?.feedback);
+  return messages.filter((message,index) => message.role !== 'assistant'
+    || (index !== messages.length - 1 && messages[index-1]?.feedback !== message.content));
+}
+
+async function undoInterview(session, signal) {
+  const updated = await request('/interviews/'+session.id+'/undo',{method:'POST',data:{},signal});
+  for (const key of answerDrafts.keys()) {
+    if (key.startsWith(session.id+':')) answerDrafts.delete(key);
+  }
+  return updated;
+}
+
+function renderInterviewSummary(chat, session, signal, onUpdate, moveFocus) {
+  chat.dataset.session = session.id;
+  const mode = session.interviewMode || '综合面';
+  const messages = session.messages || [];
+  const latestFeedback = interviewFeedback(session);
   const latestPrompt = messages.at(-1)?.role === 'assistant' ? messages.at(-1).content : '';
-  const hasAnswered = messages.some(message => message.role === 'user');
-  const earlier = messages.filter((message,index) => {
-    if (message.role !== 'assistant') return true;
-    return index !== messages.length - 1 && messages[index-1]?.feedback !== message.content;
-  });
+  const savedAnswers = messages.filter(message=>message.role==='user');
+  const verified = (session.skillEvidence || []).find(skill=>skill.verified && skill.evidence?.length);
+  const earlier = previousQuestions(session);
   chat.innerHTML = `<header class="interview-round">
-      <div><p class="session-mode">${esc(mode)} · ${esc(session.difficulty)}${finished ? '' : ' · 自适应追问'}</p><h2>${esc(session.jobTitle)}</h2></div>
+      <div><p class="session-mode">${esc(mode)} · ${esc(session.difficulty)}</p><h2>${esc(session.jobTitle)}</h2></div>
       <div class="interview-round-tools">
-        <span class="chip">${finished ? esc(scoreVersionLabel(session) || '已完成') : `第 ${esc(session.currentRound)} / ${esc(session.totalRounds)} 轮`}</span>
-        ${hasAnswered ? '<button class="quiet undo-answer" type="button">← 撤回上一题</button>' : ''}
+        <span class="chip">${esc(scoreVersionLabel(session) || '已完成')}</span>
+        ${savedAnswers.length ? '<button class="quiet undo-answer" type="button">← 撤回上一题</button>' : ''}
       </div>
     </header>
     <div class="interview-current" aria-live="polite">
-      <h3>${finished ? '练习总结' : '当前问题'}</h3><p class="pre-line">${esc(latestPrompt)}</p>
+      <h3>练习总结</h3><p class="pre-line">${esc(latestPrompt)}</p>
     </div>
-    ${finished ? link('growth?work=1&session='+encodeURIComponent(session.id)+'&resume='+encodeURIComponent(session.resumeId)+'&job='+encodeURIComponent(session.jobId),'去成长花园复盘 ↗','button primary')
-      : `<form class="flow" id="answer-form"><label>你的回答<textarea name="answer" required rows="3" placeholder="讲讲你做了什么、为什么这么做，以及结果如何。">${esc(answerDrafts.get(draftKey))}</textarea></label><button class="button primary" type="submit">发送回答 ↑</button></form>`}
+    ${link('growth?work=1&session='+encodeURIComponent(session.id)+'&resume='+encodeURIComponent(session.resumeId)+'&job='+encodeURIComponent(session.jobId),'去成长花园复盘 ↗','button primary')}
     ${latestFeedback ? `<details class="interview-feedback" open>
-      <summary>${finished?'最后一轮反馈':'上一轮反馈'}</summary><p class="pre-line">${esc(latestFeedback)}</p>
+      <summary>最后一轮反馈</summary><p class="pre-line">${esc(latestFeedback)}</p>
     </details>` : ''}
-    ${finished?`<section class="interview-diagnosis"><button class="quiet" id="diagnose-session" type="button">查看本场简历诊断</button><div class="diagnosis-inline" aria-live="polite"></div></section>`:''}
+    <section class="interview-finish-sheet"><h3>这次留下的成果</h3><p>${verified ? esc(verified.skill+' · '+verified.evidence[0]) : '已保存 '+savedAnswers.length+' 次回答，可在成长记录中继续回看。'}</p><h3>下一次可以练什么</h3><p>${esc(latestFeedback || '回看本场回答，选一个需要补充具体过程或结果的问题再练一次。')}</p></section>
+    <section class="interview-diagnosis"><button class="quiet" id="diagnose-session" type="button">查看本场简历诊断</button><div class="diagnosis-inline" aria-live="polite"></div></section>
     ${earlier.length ? `<details class="interview-past">
       <summary>查看之前的问答</summary>
       <div class="chat-scroll">${earlier.map(message=>`<article class="bubble ${message.role==='user'?'own':''}">
@@ -645,42 +807,55 @@ function renderChat(chat, session, signal, onUpdate, moveFocus) {
   }));
   const undo = $('.undo-answer',chat);
   undo?.addEventListener('click',task(undo,async()=>{
-    const warning = finished
-      ? '撤回最后一次回答会重新打开本场面试，并移除本场生成的成长故事。继续吗？'
-      : '撤回最后一次回答，返回上一题重新回答？';
-    if (!confirm(warning)) return;
-    const updated = await request('/interviews/'+session.id+'/undo',{method:'POST',data:{},signal});
-    for (const key of [...answerDrafts.keys()]) {
-      if (key.startsWith(session.id+':')) answerDrafts.delete(key);
-    }
+    if (!await confirmAction('撤回最后一次回答会重新打开本场面试，并移除本场生成的成长故事。继续吗？')) return;
+    const updated = await undoInterview(session,signal);
     if (chat.dataset.session === String(session.id)) onUpdate(updated,true);
   }));
-  const form = $('#answer-form',chat);
-  if (moveFocus) {
-    const focusTarget = form?.elements.answer || $('.button.primary',chat);
-    focusTarget?.focus({preventScroll:true});
-    focusTarget?.scrollIntoView({block:'nearest'});
-  }
-  form?.addEventListener('input',()=>answerDrafts.set(draftKey,form.elements.answer.value));
-  form?.addEventListener('submit',task($('button',form),async () => {
-    const draft = form.elements.answer.value;
-    const answer = draft.trim();
-    if (!answer) throw new Error('请先写下你的回答。');
-    const updated = await request('/interviews/'+session.id+'/answers',{method:'POST',data:{answer},signal});
-    if (answerDrafts.get(draftKey) === draft || updated.currentRound !== session.currentRound || updated.status === 'COMPLETED') {
-      answerDrafts.delete(draftKey);
-    }
-    if (chat.dataset.session === String(session.id)) onUpdate(updated,true);
-  }));
+  if (moveFocus) $('.button.primary',chat)?.focus({preventScroll:true});
 }
 
 export async function growth(root, signal, query) {
-  root.innerHTML = `<div class="workspace columns growth-layout">
-    <section class="panel" id="growth-options"><h2>练习手记</h2><p class="muted" role="status">正在读取档案索引…</p></section>
-    <section class="panel" id="growth-report" aria-label="记录详情" aria-live="polite">${empty('正在读取记录详情')}</section>
+  root.innerHTML = `<div class="growth-greenhouse">
+    <section class="growth-hero" aria-labelledby="growth-title">
+      <img class="growth-landscape" src="/atelier/visuals/growth-field-station.webp" alt="" fetchpriority="high">
+      <div class="growth-hero-inner">
+        <div class="growth-hero-copy">
+          ${link('growth','← 返回成长花园','growth-return')}
+          <h1 id="growth-title">成长记录</h1>
+          <p>回看练习、简历诊断与能力证据。</p>
+        </div>
+        <section class="growth-glass" aria-label="所选日期的累计记录">
+          <div class="growth-glass-head"><span>截至所选记录</span><time data-growth-date>—</time></div>
+          <dl><div><dt>完成练习</dt><dd data-growth-sessions>—</dd></div><div><dt>简历诊断</dt><dd data-growth-reports>—</dd></div><div><dt>已有证据的技能</dt><dd data-growth-skills>—</dd></div></dl>
+          <div class="growth-plot" hidden aria-hidden="true">
+            <span>完成练习累计</span>
+            <svg viewBox="0 0 280 42" preserveAspectRatio="none" focusable="false">
+              <path class="growth-plot-grid" d="M4 10H276 M4 24H276 M4 38H276"/>
+              <polyline class="growth-plot-all" points=""/><polyline class="growth-plot-past" points=""/><circle r="3"/>
+            </svg>
+          </div>
+        </section>
+        <section id="growth-options"><h2>时间轴</h2><p class="growth-loading" role="status">正在读取练习与诊断记录…</p></section>
+        <div class="workspace columns growth-layout">
+          <section class="panel" id="growth-report" aria-label="记录详情" aria-live="polite" tabindex="0" hidden></section>
+        </div>
+      </div>
+    </section>
   </div>`;
   const choices = $('#growth-options',root), target = $('#growth-report',root);
-  const [reportRows,sessionRows] = await Promise.all([request('/diagnoses',{signal}),request('/interviews',{signal})]);
+  const glass = $('.growth-glass',root);
+  playHarborSequence($('.growth-hero',root),motion => motion
+    .from($('.growth-landscape',root),{scale:1.025,duration:.75},0)
+    .from(glass,{y:10,opacity:.7,duration:.38},.05),signal);
+  let reportRows, sessionRows;
+  try {
+    [reportRows,sessionRows] = await Promise.all([request('/diagnoses',{signal}),request('/interviews',{signal})]);
+  } catch (cause) {
+    if (signal.aborted) return;
+    choices.innerHTML = `<h2>时间轴</h2><p role="status">暂时无法读取成长记录。${esc(cause.message)}</p><button type="button" class="quiet" data-growth-retry>重试</button>`;
+    $('[data-growth-retry]',choices).onclick = () => growth(root,signal,query);
+    return;
+  }
   const reports = filterDemo(reportRows);
   const sessions = filterDemo(sessionRows);
   if (signal.aborted) return;
@@ -695,20 +870,27 @@ export async function growth(root, signal, query) {
     ? events.find(entry=>entry.type==='session' && entry.item===session)
     : events.find(entry=>entry.type==='report' && String(entry.item.id)===query.get('report'));
   if (!events.length) {
-    choices.innerHTML = `<h2>练习手记</h2><p>完成一场面试，这里就会留下可回看的记录。</p>${link('interview','去面试咖啡馆 ↗')}`;
-    target.innerHTML = empty('还没有复盘记录','完成练习后，可以回看每一轮反馈。');
+    choices.innerHTML = `<h2>时间轴</h2><p>完成第一场面试后，就能在这里回看当时的回答与反馈。</p>${link('interview?work=1&room=window','去面试咖啡馆','button primary')}`;
+    $('.growth-glass-head span',glass).textContent = '累计记录';
+    $$('dd',glass).forEach(value => { value.textContent = '0'; });
     return;
   }
 
-  choices.innerHTML = `<h2>练习手记</h2><ol class="growth-timeline" aria-label="按时间排列的面试和诊断"></ol>`;
+  target.hidden = false;
+  choices.innerHTML = `<header class="growth-index-head"><h2>时间轴</h2><span>${events.length} 条记录</span></header>
+    <ol class="growth-timeline" aria-label="面试和诊断，最近记录在前"></ol>`;
   const timeline = $('.growth-timeline',choices);
-  timeline.insertAdjacentHTML('beforebegin',`<label class="growth-ruler">翻阅档案 <output></output>
+  timeline.insertAdjacentHTML('afterend',`<label class="growth-ruler">翻阅日期 <output></output>
     <input type="range" min="0" max="${events.length-1}" aria-label="按日期翻阅档案">
     <span><small>最早</small><small>最近</small></span></label>`);
   const ruler = $('input',choices), rulerDate = $('output',choices);
-  ruler.oninput = ()=>show(events[events.length-1-Number(ruler.value)],true);
+  ruler.oninput = ()=>{
+    const entry = events[events.length-1-Number(ruler.value)];
+    updateRuler(entry);
+  };
+  ruler.onchange = ()=>show(events[events.length-1-Number(ruler.value)],true);
   if (completed.length > 1) {
-    timeline.insertAdjacentHTML('beforebegin','<button type="button" class="quiet compare-answers">并排回看两次回答</button>');
+    $('.growth-index-head',choices).insertAdjacentHTML('beforeend','<button type="button" class="quiet compare-answers">并排回看两次回答</button>');
     $('.compare-answers',choices).onclick = ()=>{
       const first = active?.type==='session' ? active.item : completed[0];
       const previous = active;
@@ -724,47 +906,112 @@ export async function growth(root, signal, query) {
   }
 
   function renderTimeline() {
+    $('.growth-index-head > span',choices).textContent = `${events.length} 条记录`;
     timeline.innerHTML = events.map((entry,i)=>`
       <li data-kind="${entry.type}"><button class="row" type="button" data-record="${i}" aria-pressed="${entry===active}">
-        <small>${entry.label} · <time>${date(entry.time)}</time></small><strong>${esc(entry.title)}</strong>
+        <small><time>${date(entry.time)}</time></small><strong>${esc(entry.title)}</strong><span>${entry.label}</span>
       </button></li>`).join('');
   }
 
+  function updateRuler(entry) {
+    rulerDate.textContent = date(entry.time);
+    ruler.setAttribute('aria-valuetext',date(entry.time)+' · '+entry.title);
+    ruler.style.setProperty('--growth-progress',`${100 * Number(ruler.value) / Math.max(1,events.length-1)}%`);
+  }
+
+  function updateGlass(entry) {
+    // Include all records with the selected timestamp.
+    const through = events.filter(record => byRecent(entry,record) <= 0);
+    const practice = through.filter(record => record.type === 'session');
+    const verified = new Set(practice.flatMap(record => (record.item.skillEvidence || [])
+      .filter(skill => skill.verified && skill.skill).map(skill => skill.skill.trim()).filter(Boolean)));
+    $('[data-growth-date]',glass).textContent = date(entry.time);
+    $('[data-growth-sessions]',glass).textContent = practice.length;
+    $('[data-growth-reports]',glass).textContent = through.length-practice.length;
+    $('[data-growth-skills]',glass).textContent = verified.size;
+    const plot = $('.growth-plot',glass);
+    let count = 0;
+    const chronological = [...events].reverse();
+    const points = chronological.map((record,index) => {
+      if (record.type === 'session') count++;
+      return [4 + 272 * index / Math.max(1,events.length-1),38 - 32 * count / Math.max(1,completed.length)];
+    });
+    const selected = chronological.indexOf(entry);
+    const [x,y] = points[selected];
+    $('.growth-plot-all',plot).setAttribute('points',points.join(' '));
+    $('.growth-plot-past',plot).setAttribute('points',points.slice(0,selected+1).join(' '));
+    $('circle',plot).setAttribute('cx',x);
+    $('circle',plot).setAttribute('cy',y);
+    plot.hidden = !completed.length;
+  }
+
   function show(entry, remember = false) {
+    const direction = Math.sign(events.indexOf(entry)-events.indexOf(active));
     active = entry;
     ruler.max = events.length-1;
     ruler.value = events.length-1-events.indexOf(entry);
     ruler.disabled = events.length<2;
-    rulerDate.textContent = date(entry.time);
-    ruler.setAttribute('aria-valuetext',date(entry.time)+' · '+entry.title);
+    updateRuler(entry);
+    updateGlass(entry);
+    if (direction && remember) playHarborSequence(glass,motion => motion.from($$('dd',glass),{y:3,opacity:.68,duration:.23}),signal);
     for (const button of $$('[data-record]',timeline)) {
       button.setAttribute('aria-pressed',String(events[Number(button.dataset.record)] === entry));
     }
     if (remember) {
       window.history.replaceState(window.history.state,'','#growth?work=1&'+entry.type+'='+encodeURIComponent(entry.item.id));
     }
-    if (entry.type === 'report') renderReport(target,entry.item);
-    else renderPractice(entry.item);
-    if (!document.body.classList.contains('no-motion') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      target.getAnimations().forEach(animation=>animation.cancel());
-      target.animate([{clipPath:'inset(0 0 12% 0)'},{clipPath:'inset(0)'}],{duration:180,easing:'ease-out'});
+    target.dataset.recordKind = entry.type;
+    target.scrollTop = 0;
+    if (entry.type === 'report') {
+      renderReport(target,entry.item);
+      const score = $('.diagnosis-score',target);
+      const progress = `${Math.min(100,Math.max(0,Number(entry.item.overallScore)||0))}%`;
+      score?.style.setProperty('--score-progress',progress);
+      if (score) playHarborSequence(score,motion => motion.from(score,{opacity:.6,scale:.96,duration:.4}),signal);
     }
+    else renderPractice(entry.item);
+    if (remember) playHarborSequence(target,motion => motion.from(target.children,{opacity:.65,y:5,duration:.25,stagger:.025}),signal);
+    const chosen = $('[data-record][aria-pressed="true"]',timeline);
+    if (chosen) {
+      const listBounds = timeline.getBoundingClientRect();
+      const rowBounds = chosen.getBoundingClientRect();
+      if (rowBounds.top < listBounds.top) timeline.scrollTop += rowBounds.top - listBounds.top;
+      else if (rowBounds.bottom > listBounds.bottom) timeline.scrollTop += rowBounds.bottom - listBounds.bottom;
+    }
+    unfoldRecord(target,direction,signal);
   }
 
   function renderPractice(item) {
-    const messages = item.messages || [];
-    const turns = messages.flatMap((message,index)=>message.role === 'user' ? [{
-      question: messages[index-1]?.role === 'assistant' ? messages[index-1].content : '',
-      answer: message.content,
-      feedback: advisoryFeedback(message.feedback)
-    }] : []);
+    const turns = growthTurns(item);
     const latestFeedback = turns.at(-1)?.feedback || '';
     const versionLabel = scoreVersionLabel(item);
-    target.innerHTML = `<p class="record-type">${esc(item.interviewMode || '综合面')}复盘 · ${esc(dataKindLabel(item))}${versionLabel ? ` · ${esc(versionLabel)}` : ''}</p><h2>${esc(item.jobTitle)}</h2>
-      ${item.skillEvidence?.length ? `<details class="disclosure"><summary>面试技能证据</summary>
-        ${item.skillEvidence.map(skill=>`<article class="note"><strong>${esc(skill.skill)} · ${skill.verified?'已有回答证据':'待补充证据'}</strong>
-          <ul>${(skill.evidence || []).map(item=>`<li>${esc(item)}</li>`).join('')}</ul></article>`).join('')}</details>`:''}
-      ${latestFeedback ? `<section class="journal-action"><h3>最近一轮建议反馈</h3><p class="pre-line">${esc(latestFeedback)}</p></section>` : ''}
+    const normalizeQuestion = question => (question || '').replace(/[\s？?。]+/g,'');
+    const sameContext = previous => (item.jobId != null ? String(previous.jobId) === String(item.jobId) : previous.jobTitle === item.jobTitle)
+      && previous.interviewMode === item.interviewMode && previous.dataKind === item.dataKind;
+    let comparison;
+    for (const { item:previous } of events.filter(record => record.type === 'session')) {
+      if (String(previous.updatedAt) >= String(item.updatedAt) || !sameContext(previous)) continue;
+      const earlier = growthTurns(previous);
+      const current = turns.findLast(turn => normalizeQuestion(turn.question)
+        && earlier.some(old => normalizeQuestion(old.question) === normalizeQuestion(turn.question)));
+      if (!current) continue;
+      comparison = { previous, current, earlier:earlier.findLast(old => normalizeQuestion(old.question) === normalizeQuestion(current.question)) };
+      break;
+    }
+    target.innerHTML = `<p class="record-type">${esc(item.interviewMode || '综合面')}复盘 · ${esc(dataKindLabel(item))}${versionLabel ? ` · ${esc(versionLabel)}` : ''}</p><h2 tabindex="-1">${esc(item.jobTitle)}</h2>
+      ${comparison ? `<details class="growth-comparison disclosure"><summary>前后变化 · 查看同一道题的两次回答</summary>
+        <p class="journal-question">${esc(comparison.current.question)}</p><div class="answer-spread">
+          <section><h3>上一次</h3><time>${date(comparison.previous.updatedAt)}</time><p class="pre-line">${esc(comparison.earlier.answer)}</p></section>
+          <section><h3>这一次</h3><time>${date(item.updatedAt)}</time><p class="pre-line">${markGrowthChange(comparison.earlier.answer,comparison.current.answer)}</p></section>
+        </div></details>` : ''}
+      <div class="journal-spread"><section><h3>当时的回答</h3>
+        ${turns.length ? `<p class="journal-question">${esc(turns.at(-1).question)}</p><p class="pre-line">${esc(turns.at(-1).answer)}</p>` : '<p>这次记录还没有保存回答。</p>'}
+      </section><section><div class="journal-action"><h3>下一次怎么改</h3><p class="pre-line">${esc(latestFeedback || '完成一轮回答后，这里会显示对应反馈。')}</p></div>
+      ${link('interview?work=1&job='+encodeURIComponent(item.jobId)+'&resume='+encodeURIComponent(item.resumeId),'带着这个岗位再练一次','button primary')}</section></div>
+      <section class="growth-evidence" aria-label="本次练习的技能证据"><h3>能力证据</h3>
+        ${item.skillEvidence?.length ? `<div class="growth-evidence-grid">${item.skillEvidence.map(skill=>`<details><summary><strong>${esc(skill.skill)}</strong><span>${skill.verified?'已有回答证据':'待补充证据'}</span></summary>
+          ${skill.evidence?.length ? `<ul>${skill.evidence.map(proof=>`<li>${esc(proof)}</li>`).join('')}</ul>` : '<p>这项技能暂无可展开的回答证据。</p>'}</details>`).join('')}</div>` : '<p>这次练习还没有保存技能证据，可以先从上面的原回答开始复盘。</p>'}
+      </section>
       <form class="growth-action">
         <input type="hidden" name="session" value="${esc(item.id)}">
         <button class="button primary" type="submit">生成简历诊断</button>
@@ -777,6 +1024,10 @@ export async function growth(root, signal, query) {
           <h4>建议反馈</h4><p class="pre-line">${esc(turn.feedback || '这轮暂无建议反馈')}</p>
         </article>`).join('')}
       </details>` : ''}`;
+    const pair = $('.growth-comparison',target);
+    pair?.addEventListener('toggle',() => {
+      if (pair.open) playHarborSequence(pair,motion => motion.from($('.answer-spread',pair),{opacity:.56,y:5,duration:.24}),signal);
+    });
     $('form',target).addEventListener('submit',task($('button',target),async()=>{
       const report = await request('/diagnoses',{method:'POST',signal,data:{resumeId:item.resumeId,jobId:item.jobId}});
       if (signal.aborted) return;
@@ -800,6 +1051,27 @@ export async function growth(root, signal, query) {
   });
   renderTimeline();
   show(requested || events[0]);
+  playHarborSequence(choices,motion => motion.from(choices,{y:8,opacity:.7,duration:.38}),signal);
+}
+
+function growthTurns(session) {
+  const messages = session.messages || [];
+  return messages.flatMap((message,index) => message.role === 'user' ? [{
+    question:messages[index-1]?.role === 'assistant' ? messages[index-1].content : '',
+    answer:message.content,
+    feedback:advisoryFeedback(message.feedback)
+  }] : []);
+}
+
+function markGrowthChange(before, after) {
+  const prior = Array.from(before || ''), current = Array.from(after || '');
+  let start = 0, end = 0;
+  const shared = Math.min(prior.length,current.length);
+  while (start < shared && prior[start] === current[start]) start++;
+  while (end < shared-start && prior[prior.length-1-end] === current[current.length-1-end]) end++;
+  const tail = current.length-end;
+  if (!prior.length || start === tail) return esc(after);
+  return `${esc(current.slice(0,start).join(''))}<mark>${esc(current.slice(start,tail).join(''))}</mark>${esc(current.slice(tail).join(''))}`;
 }
 
 function comparePractice(target, sessions, first, onBack) {
@@ -820,10 +1092,7 @@ function comparePractice(target, sessions, first, onBack) {
         <h3>建议反馈</h3><p class="pre-line">${esc(item.feedback || '这轮未保存反馈')}</p>` : empty('这次练习没有保存回答');
     }
     function load() {
-      const messages = sessions.find(item=>String(item.id)===session.value)?.messages || [];
-      turns = messages.flatMap((item,i)=>item.role==='user' ? [{
-        answer:item.content,feedback:advisoryFeedback(item.feedback),question:messages[i-1]?.role==='assistant'?messages[i-1].content:''
-      }] : []);
+      turns = growthTurns(sessions.find(item=>String(item.id)===session.value));
       round.closest('label').hidden = !turns.length;
       round.innerHTML = turns.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.question?.slice(0,60) || '回答')}</option>`).join('');
       answer();
@@ -837,24 +1106,32 @@ function comparePractice(target, sessions, first, onBack) {
 }
 
 export function renderReport(target, report){
-  target.innerHTML = `<p class="record-type">简历诊断</p><h2 tabindex="-1">${esc(report.targetRole)}</h2>
+  target.innerHTML = `<header class="diagnosis-heading">
+    <div><p class="record-type">简历诊断</p><h2 tabindex="-1">${esc(report.targetRole)}</h2></div>
+    ${report.overallScore==null?'':`<p class="diagnosis-score" style="--score-progress:${Math.min(100,Math.max(0,Number(report.overallScore)||0))}%" aria-label="综合评分 ${esc(report.overallScore)}，满分 100"><strong>${esc(report.overallScore)}</strong><span>/ 100</span></p>`}
+    </header>
+    <div class="diagnosis-layout"><div class="diagnosis-advice">
     ${report.suggestions?.length ? `<section class="report-actions"><h3>下一步怎么改</h3>
       ${report.suggestions.map((item,i)=>`<article class="note" style="--reveal-delay:${Math.min(i,5)*65}ms">
         ${i===0?'<small class="record-type">可以先改这一处</small>':''}
         <p class="suggestion-action">${esc(item.action || item.issue)}</p>
         ${item.example?`<blockquote><small>参考写法</small><p>${esc(item.example)}</p></blockquote>`:''}
         ${item.action && item.issue ? `<details class="suggestion-evidence"><summary>查看这条建议的依据</summary><p>${esc(item.issue)}</p></details>` : ''}
+        ${i===0 && report.resumeId ? link('studio?work=1&resume='+encodeURIComponent(report.resumeId),'打开这份简历修改','quiet report-next') : ''}
       </article>`).join('')}
     </section>` : ''}
     ${report.strengths?.length ? `<details class="disclosure"><summary>这次已经做好的地方</summary><ul class="report-strengths">${report.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></details>` : ''}
-    <details class="disclosure report-details"><summary>查看诊断依据与评分</summary>
+    </div><aside class="diagnosis-evidence" aria-label="诊断依据与学习路线">
+    <details class="disclosure report-details"${target.id==='growth-report' && report.dimensions?.length?' open':''}><summary>诊断依据与评分</summary>
       <p>${report.summary ? esc(report.summary) : `本次简历诊断 · ${esc(report.overallScore)} 分`}</p>
       ${(report.dimensions || []).map(item=>`<div class="metric"><span>${esc(item.name)}</span><meter aria-label="${esc(item.name)}" min="0" max="100" value="${Number(item.score)||0}"></meter><strong>${esc(item.score)}</strong><small>${esc(item.comment)}</small></div>`).join('')}
     </details>
     ${report.jobMatchBreakdown?.length ? `<details class="disclosure"><summary>岗位匹配依据</summary>
       <ul>${report.jobMatchBreakdown.map(item=>`<li>${esc(item.label || item.key)} · ${esc(item.detail || item.contribution)}</li>`).join('')}</ul></details>`:''}
     ${report.agentTrace?.length ? `<details class="disclosure"><summary>查看分析记录</summary><ol>${report.agentTrace.map(item=>`<li>${esc(item)}</li>`).join('')}</ol></details>`:''}
-    ${report.learningPlan ? `<details class="disclosure"><summary>查看学习路线</summary>${learning(report.learningPlan)}</details>` : ''}`;
+    ${report.learningPlan ? `<details class="disclosure"><summary>查看学习路线</summary>${learning(report.learningPlan)}</details>` : ''}
+    </aside></div>`;
+  revealHarborPanel(target,'.diagnosis-heading,.diagnosis-evidence');
 }
 
 export function learning(plan) {

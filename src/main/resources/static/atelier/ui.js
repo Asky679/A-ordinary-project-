@@ -5,7 +5,6 @@ export const routes = {
   interview: ['面试咖啡馆','◒'],
   growth: ['成长花园','❋'],
   project: ['项目观察室','⌘'],
-  workflow: ['求职准备','']
 };
 export const placeMark = route =>
   `<span class="scene-place-mark" data-place-mark="${route}" aria-hidden="true">${routes[route][1]}</span>`;
@@ -33,6 +32,17 @@ export function showDialog(title, body) {
   const dialog = $('#dialog');
   if (!dialog.open) dialog.showModal();
   return $('#dialog-content');
+}
+
+export function confirmAction(message) {
+  const dialog = $('#confirm-dialog');
+  if (dialog.open) return Promise.resolve(false);
+  $('#confirm-message', dialog).textContent = message;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), {once:true});
+  });
 }
 
 let noticeTimer;

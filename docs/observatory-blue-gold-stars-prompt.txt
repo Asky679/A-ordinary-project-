@@ -1,0 +1,7 @@
+Asset: atelier/visuals/observatory-blue-gold-stars-v2.png
+Runtime asset: atelier/visuals/observatory-blue-gold-stars-v2.webp (format compression, same composition)
+Created: 2026-12-01, built-in imagegen; no CLI or external API key.
+Original: C:/Users/admin/.codex/generated_images/01a226c1-eae0-7820-a451-7cbf98221dae/exec-a1f0ae48-e167-4363-bff5-65ad0a01365c.png
+
+Prompt:
+Create a premium flat celestial starfield background image for a full-screen desktop career opportunity card gallery. Wide landscape 16:9 composition. Deep midnight navy #071725 and muted petrol blue #102b39, with extremely subtle antique champagne gold #c4a574 stardust accents, tiny distant warm-white stars. A very faint broad galactic dust veil runs gently along the outer upper left and far right edges, softly fading toward a large calm dark center band reserved for readable UI cards. Elegant astronomical atlas mood, sophisticated restrained blue and warm bronze harmony, naturally irregular star distribution, fine film grain. Flat distant deep sky, NOT 3D or perspective scenery. No planets, no black holes, no giant luminous rings, no close objects, no bright nebula blobs, no text, no typography, no symbols, no HUD graphics, no borders, no UI. Keep most of the frame dark with low contrast so cards with gold landmark line art remain the primary focal point. This is a production background texture, not a mockup.

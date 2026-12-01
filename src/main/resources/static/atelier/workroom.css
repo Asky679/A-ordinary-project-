@@ -1,0 +1,283 @@
+/* The city supplies the light and materials. Each room gives its main task the space. */
+body[data-layer="work"] {
+  --desk-navy:#142535;
+  --desk-deep:#101d2b;
+  --desk-copper:#8a6037;
+  --desk-gold:#efc892;
+  --desk-paper:#fffaf0;
+  --desk-line:#d5c6b0;
+  --work-focus:#9b672f;
+}
+body[data-layer="work"] .work-masthead[data-work-heading]:not([data-work-heading="growth"]) {
+  background:var(--desk-navy);
+  color:var(--desk-paper);
+  border-bottom:1px solid #6d5c48;
+}
+body[data-layer="work"] .work-masthead[data-work-heading]:not([data-work-heading="growth"]) .back-link {
+  color:#efd9b7;
+}
+body[data-layer="work"] .work-masthead[data-work-heading] h1 {
+  font-family:var(--editorial-serif,Georgia,serif);
+  font-weight:500;
+  font-size:2.15rem;
+}
+body[data-layer="work"] .quick-nav a[aria-current="page"] {
+  color:#412b18;
+  background:#f2d4a6;
+}
+body[data-layer="work"] #work-content :is(button,summary,.button):active:not(:disabled) {
+  box-shadow:inset 0 0 0 2px #a8784661;
+  translate:none;
+  scale:1;
+}
+.resume-context {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:4px 9px;
+  padding:10px 12px;
+  background:#f4eadb;
+  border:1px solid #ddc9aa;
+  border-radius:8px;
+  color:#3b3025;
+}
+.resume-context-label { grid-column:1/-1; font-size:.75rem; color:#6d563e }
+.resume-context strong { font-size:.86rem; overflow-wrap:anywhere }
+.resume-context .quiet { padding:4px 8px; min-height:32px; font-size:.8rem }
+#job-search[data-mode="browse"] .resume-context { display:none }
+
+/* The center document is readable; surrounding papers establish location on the track. */
+.archive-entry h2 { margin:0 0 15px; font-family:var(--editorial-serif,Georgia,serif); font-size:2rem; font-weight:500 }
+.archive-gallery {
+  display:grid;
+  grid-template-columns:minmax(0,1.65fr) minmax(225px,.8fr);
+  color:#f9efe1;
+  background:#172839;
+  border:1px solid #66543e;
+  border-radius:13px;
+  overflow:hidden;
+  isolation:isolate;
+}
+.archive-gallery:not(:has(.archive-gallery-stage)) { grid-template-columns:1fr }
+.archive-gallery-stage {
+  min-width:0;
+  padding:10px 0 14px;
+  background:linear-gradient(115deg,#19263895,#111e2bcc 65%),url('/atelier/visuals/studio-desk.webp') center 56% / cover;
+}
+.archive-track {
+  position:relative;
+  height:355px;
+  isolation:isolate;
+  overflow:clip;
+  perspective:850px;
+  cursor:grab;
+  touch-action:pan-y;
+}
+.archive-track[data-dragging] { cursor:grabbing }
+.archive-card {
+  position:absolute;
+  top:50%; left:50%;
+  width:min(34%,235px);
+  min-width:107px;
+  aspect-ratio:1/1.34;
+  z-index:calc(4 - var(--depth,0));
+  background:none;
+  padding:0;
+  border:0;
+  box-shadow:none;
+  cursor:pointer;
+  transform:translate3d(calc(-50% + var(--slot,0) * 52% + var(--drag,0px)),-50%,calc(var(--depth,0) * -50px))
+    rotateY(calc(var(--slot,0) * -21deg));
+  transition:transform 560ms cubic-bezier(.2,.8,.25,1),opacity 260ms,color 160ms;
+}
+.archive-track[data-dragging] .archive-card { transition:none; pointer-events:none }
+.archive-card[aria-pressed="false"] { opacity:.67 }
+.archive-card[data-distant="true"] { opacity:0; pointer-events:none }
+.archive-card:focus-visible { outline:2px solid #ffe0a8; outline-offset:5px }
+.archive-card:hover .archive-paper { border-color:#f2c484 }
+.archive-paper {
+  display:grid;
+  align-content:start;
+  text-align:left;
+  gap:5px;
+  width:100%; height:100%;
+  padding:12%;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  border:1px solid #cdb89a;
+  border-radius:3px;
+  background:#f8f1e3;
+  color:#332b23;
+  box-shadow:0 17px 30px #0c141e78;
+  font-size:.63rem;
+  line-height:1.43;
+}
+.archive-paper > strong { font:500 1.14rem/1.3 var(--editorial-serif,Georgia,serif) }
+.archive-paper-section { border-top:1px solid #c3ad8c; margin-top:5px; padding-top:5px }
+.archive-paper-section b { display:block; margin-bottom:3px }
+.archive-navigation { display:flex; justify-content:center; gap:13px; align-items:center; font-size:.8rem; color:#f1dfc7 }
+.archive-navigation .quiet { background:#172638; border-color:#8e775d; color:#fff1db; padding:3px 12px; min-height:33px }
+.archive-summary {
+  display:flex;
+  flex-direction:column;
+  align-items:start;
+  justify-content:center;
+  min-width:0;
+  gap:9px;
+  padding:clamp(16px,3vw,36px);
+  border-inline-start:1px solid #596170;
+}
+.archive-summary h3 { color:#fff5e6; margin:0; font:500 1.65rem/1.35 var(--editorial-serif,Georgia,serif); overflow-wrap:anywhere }
+.archive-summary p { margin:4px 0; color:#e7d9c8 }
+.archive-summary .archive-date { font-size:.78rem }
+.archive-summary .chips { margin:9px 0 }
+.archive-summary .chip { background:#2e4154; color:#fff1dc; border-color:#526372 }
+body[data-layer="work"] .archive-summary .button.primary { color:#2a2117; background:#efc892; border-color:#efc892 }
+body[data-layer="work"] .archive-summary .button.primary:hover { color:#2a2117; background:#ffe0af }
+.archive-summary .quiet,.archive-list summary { color:#f6dcc0 }
+.archive-list { width:100%; font-size:.82rem }
+.archive-list label { color:#f5e9d9; margin-block:7px }
+.archive-list > div { display:grid; max-height:146px; overflow:auto }
+.archive-list button { text-align:left }
+.archive-dialog-content { min-width:0 }
+.archive-dialog-content .archive-track { height:280px }
+.archive-dialog-content .archive-summary { padding:16px }
+.archive-dialog-content .archive-gallery { grid-template-columns:minmax(0,1.3fr) minmax(165px,1fr) }
+
+/* Studio. Paper preview stays still while sections are switched on the table. */
+body[data-layer="work"][data-route="studio"] #studio-preview {
+  background:#1b2b3a;
+  border-color:#455568;
+  scrollbar-color:#a68b67 #1b2b3a;
+}
+.studio-current { max-width:20ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.studio-save-status { font-size:.77rem; color:#6e5136 }
+.studio-next { font-size:.8rem; color:#73522e; text-underline-offset:3px }
+#resume-form [data-edit] { scroll-margin-top:90px }
+#resume-form [data-edit][hidden] { display:none }
+#resume-form [data-edit="profile"] h2 { margin-bottom:15px }
+#resume-paper [data-editing] { background:#f7e8c9; outline-color:#d5aa6a }
+body[data-layer="work"][data-route="studio"] .library-desk .library-file {
+  border-color:#dacbb6;
+  background:#fffaf2;
+}
+
+/* Jobs. A compact filter column and distinct list/reading surfaces. */
+body[data-layer="work"][data-route="jobs"] {
+  --page:#f3ede3; --surface:#fffbf4; --ink:#222b34; --accent:#734c29;
+  --muted:#5d5750; --line:#d6c9b7; --room-chrome:#152637;
+}
+.job-filter-desk,.job-reading-desk,.job-workbench > * { min-width:0 }
+body[data-layer="work"][data-route="jobs"] #job-search {
+  background:#fcf7ed;
+  border-color:#d6c9b7;
+}
+.job-filter-desk #job-search .search-mode-switch { background:#eee6d8; border-color:#ddcbb2 }
+.job-filter-desk #job-search .search-mode-switch::before { background:#fff9ed; border-color:#dac6a5 }
+.job-filter-desk #job-search .search-mode-option { padding-inline:5px; white-space:nowrap; font-size:.85rem }
+.job-filter-desk .job-tools { align-items:start; gap:10px; margin-top:12px }
+.job-filter-desk .search-more .fields { grid-template-columns:minmax(0,1fr) }
+.job-filter-desk #search-mode-help { font-size:.84rem }
+body[data-layer="work"][data-route="jobs"] #job-results .job-feature {
+  min-height:106px;
+  padding:14px 21px;
+  margin-bottom:12px;
+  background:#182b3d;
+  border-color:#76634d;
+}
+.job-feature::before { background-image:url('/atelier/visuals/golden-jobs.png'); background-position:70% 44% }
+.job-feature::after { background:linear-gradient(90deg,#152639f2,#122234a9 65%,#14283c79) }
+body[data-layer="work"][data-route="jobs"] #job-results .job-feature strong { font-size:1.45rem }
+#job-results .job-feature-score { color:#ffe0ab; font-size:2rem }
+#job-results .job-feature-score b { font-weight:650; line-height:1.2; font-variant-numeric:tabular-nums }
+#job-results .job-feature :is(small,.job-score-label) { color:#f5dfc2 }
+body[data-layer="work"][data-route="jobs"] .job-options { background:#182b3c; border-color:#495869 }
+body[data-layer="work"][data-route="jobs"] .job-option { background:#24394b; border-color:#41576c; color:#fff6e7 }
+body[data-layer="work"][data-route="jobs"] .job-option:hover { background:#30485d; border-color:#8d9bad }
+body[data-layer="work"][data-route="jobs"] .job-option[aria-pressed="true"] { background:#3b4b59; border-color:#efc58a }
+body[data-layer="work"][data-route="jobs"] .job-option :is(.job-pay,.job-option-score,.job-option-meta,.job-option-link) { color:#f4dbc0 }
+body[data-layer="work"][data-route="jobs"] .job-option .chip { background:#364f63; color:#eaf1f9 }
+body[data-layer="work"][data-route="jobs"] .job-inspector-heading { background:#f0e3cf; border-color:#d6c4a8 }
+.job-inspector-scan { background:#bb8a50; box-shadow:none }
+.job-evidence .job-match-reasons,.job-evidence section {
+  padding:10px 11px;
+  border:1px solid #dfc9aa;
+  border-radius:8px;
+  background:#f7eddd;
+}
+.job-match-reasons summary { font-weight:650; cursor:pointer }
+
+/* Interview. Preparation has steps, active sessions keep the question prominent. */
+.prep-page:not([hidden]),.prep-navigation { display:grid; gap:11px }
+.prep-navigation { display:flex; justify-content:flex-end; flex-wrap:wrap }
+.interview-prep-steps {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+  list-style:none;
+  padding:0;
+  margin:0 0 5px;
+  color:#4e504c;
+}
+.interview-prep-steps li {
+  padding:7px 8px;
+  font-size:.77rem;
+  border:1px solid #d6c7b3;
+  border-radius:6px;
+  background:#f5eee3;
+  transition:background-color 160ms,border-color 160ms;
+}
+.interview-prep-steps li[aria-current="step"] { color:#392713; background:#f0d9b6; border-color:#ab7b41; font-weight:700 }
+.interview-prep-steps li[data-complete] { color:#314534; background:#e5eddf; border-color:#b1c2ad }
+.prep-page > label { margin:0 }
+.answer-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.answer-actions .answer-status { color:#d6e3f8; font-size:.84rem }
+.answer-actions .primary { margin-inline-start:auto }
+
+/* Journal, evidence, and planning each keep their own reading order. */
+body[data-layer="work"][data-route="growth"] #growth-report .diagnosis-score strong { font-size:1.35rem }
+#growth-report .report-next { display:inline-flex; margin-top:8px }
+.project-reading { display:grid; gap:16px; min-width:0 }
+.project-reading > * { min-width:0 }
+.project-reading #project-questions { align-content:start }
+.project-reading .source-board { margin-top:0 }
+.project-reading .source-inspector pre { max-width:100%; overflow:auto }
+body[data-layer="work"] .workflow-desk .workflow-journal { background:#182c3d; color:#fff3df; border-color:#516071 }
+body[data-layer="work"][data-route="workflow"] .workflow-form {
+  grid-template-columns:minmax(0,1fr);
+  justify-items:stretch;
+}
+.workflow-form > * { grid-column:1/-1 }
+.workflow-form > .button { width:100% }
+.workflow-desk .workflow-journal .workflow-stages li { background:#233a4c; border-color:#516071; color:#f7ecd9 }
+body[data-layer="work"] .workflow-desk .workflow-journal .workflow-stages li :is(p,small) { color:#e4d0b6 }
+.workflow-desk .workflow-journal #workflow-result { background:#fff7e7; color:#2f2921 }
+
+@media (min-width:980px) {
+  .jobs-workspace { display:grid; grid-template-columns:minmax(202px,.72fr) minmax(0,3fr); align-items:start; gap:16px }
+  .job-filter-desk #job-search { grid-template-columns:minmax(0,1fr); align-items:stretch }
+  .job-filter-desk #job-search > * { grid-column:1 }
+  .job-filter-desk .job-search-actions { flex-direction:column; align-items:stretch }
+  .job-filter-desk .job-tools { display:grid }
+  .job-reading-desk .job-workbench { grid-template-columns:minmax(188px,.85fr) minmax(0,1.4fr) }
+  body[data-layer="work"][data-route="workflow"] .workflow-desk {
+    grid-template-columns:minmax(240px,.7fr) minmax(0,1.65fr);
+    align-items:start;
+  }
+  .workflow-skills { grid-column:1/-1 }
+  .project-reading { grid-template-columns:minmax(0,1.75fr) minmax(240px,1fr); align-items:start }
+  body[data-layer="work"][data-route="interview"] .interview-layout:has(.cafe-table) {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);
+    align-items:start;
+  }
+}
+@media (max-width:720px) {
+  .archive-gallery,.archive-dialog-content .archive-gallery { grid-template-columns:minmax(0,1fr) }
+  .archive-summary { border-inline-start:0; border-top:1px solid #596170 }
+  .archive-track { height:235px }
+  .archive-dialog-content .archive-track { height:195px }
+}
+.no-motion :is(.archive-card,.interview-prep-steps li) { transition:none }
+@media (prefers-reduced-motion:reduce) {
+  :is(.archive-card,.interview-prep-steps li) { transition:none }
+}

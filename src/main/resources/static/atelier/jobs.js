@@ -1,31 +1,14 @@
 import { request, params } from './api.js';
 import { $, $$, esc, chips, options, link, empty, error, showDialog, external, task } from './ui.js';
 import { getJobSector } from './job-sectors.js';
-import { postingPath, starPath, starTexture } from './job-sky-layout.js';
+import { postingPath, starTexture } from './job-sky-layout.js';
 import { careerMap } from './career-map.js';
+import { jobDeck, isSample } from './job-deck.js?v=live-data-1';
+import { holoSelect } from './holo-select.js?v=2';
 import { filterDemo } from './auth.js';
-
-function sectorHeader(id, sector, selected){
-  const path = 'jobs?work=1&sector='+encodeURIComponent(id);
-  return `<section class="sector-header" data-sector="${esc(id)}" aria-labelledby="sector-title" style="--sector-light:${sector.color}">
-    <div class="sector-orbit" aria-hidden="true"><span class="planet-surface" style="--planet-image:url('/atelier/visuals/${sector.planet}')"></span></div>
-    <div class="sector-brief">
-      <nav class="sector-nav" aria-label="岗位导航">
-        ${link('jobs?sector='+encodeURIComponent(id),'← 返回星图','sector-back')}
-        ${link('jobs?work=1','全部岗位 ↗','sector-back')}
-      </nav>
-      <h1 id="sector-title">${selected.name}</h1>
-      <nav class="sector-roles" aria-label="该方向的岗位类型">
-        ${Object.entries(sector.roles).map(([key,role])=>`<a href="#${path}&role=${key}"${role===selected?' aria-current="page"':''}>${role.name}</a>`).join('')}
-      </nav>
-      <details class="sector-role-detail">
-        <summary>${sector.name} · 职责与常见技能</summary>
-        <p>${selected.duties}</p>
-        <div class="chips" aria-label="常见技能">${chips(selected.skills)}</div>
-      </details>
-    </div>
-  </section>`;
-}
+import { playHarborSequence } from './harbor-motion.js';
+import { scanJob } from './interior-motion.js?v=task-interiors-3';
+import { activeResumeId, bindResumeChoice } from './resume-choice.js';
 
 export function jobs(root, signal, query){
   if (query.has('posting')) return jobPosting(root,signal,query);
@@ -35,23 +18,30 @@ export function jobs(root, signal, query){
   const role = sector && (Object.hasOwn(sector.roles,roleId) ? sector.roles[roleId] : Object.values(sector.roles)[0]);
   root.classList.toggle('sector-work',Boolean(sector));
   root.innerHTML = `
-  ${sector ? sectorHeader(sectorId,sector,role) : ''}
-  ${sector ? '' : '<section id="career-map"></section>'}
-  <div class="workspace">
+  <section class="job-observatory" data-presentation="idle" aria-label="职业机会观测台">
+    <div class="observatory-space" aria-hidden="true"><img src="/atelier/visuals/observatory-blue-gold-stars-v2.webp" alt=""><div class="space-dust"></div><div class="space-vignette"></div></div><div class="observatory-hud" aria-hidden="true"><i></i><i></i><i></i><i></i><svg viewBox="0 0 1440 86" preserveAspectRatio="none"><path d="M35 46h310l18-12h42l18 12h127m340 0h127l18-12h42l18 12h310"/><path d="M603 77V53l24-24h186l24 24v24M46 65h43m1262 0h43"/></svg></div>
+    <header class="observatory-top"><a class="back-link" href="#jobs?lobby=1">← 回到天文馆</a><span>启程 <i>/</i> 机会星域</span><nav><button type="button" data-open-career>职业星图 ↗</button><button type="button" data-open-console>观测设置</button><button type="button" data-observatory-motion aria-pressed="true">动效开</button><a href="#home">城市地图 ↗</a></nav></header>
+    <div class="observatory-workspace workspace jobs-workspace"><div class="job-reading-desk"><section id="job-agent-result" aria-live="polite" hidden></section><p id="job-search-status" class="muted" role="status" hidden></p><div id="job-results"></div></div></div>
+    <nav class="orbit-launcher" aria-label="开始岗位观测"><span>以你的经历，校准下一站</span><div><button type="button" data-launch-mode="match"><i>01</i> 简历匹配 <b>↗</b></button><button type="button" data-launch-mode="browse"><i>02</i> 自由搜索 <b>↗</b></button></div></nav>
+    <button class="deck-stop" type="button" hidden>取消本次观测 ×</button>
+    <dialog class="job-search-console" aria-label="岗位观测设置"><header><div><small>OBSERVATION SETTINGS</small><h2>选择你的观测坐标</h2></div><button type="button" data-close-console aria-label="关闭观测设置">×</button></header><aside class="job-filter-desk" aria-label="岗位筛选和分析工具">${sector?`<details class="observatory-sector"><summary>${esc(sector.name)} · ${esc(role.name)}</summary><nav>${Object.entries(sector.roles).map(([key,item])=>`<a href="#jobs?work=1&sector=${esc(sectorId)}&role=${esc(key)}"${item===role?' aria-current="page"':''}>${esc(item.name)}</a>`).join('')}</nav><p>${esc(role.duties)}</p><div class="chips">${chips(role.skills)}</div></details>`:''}
     <form class="panel search" id="job-search" data-mode="match" aria-label="筛选招聘岗位">
       <div class="search-mode-switch" role="group" aria-label="选择岗位筛选方式">
-        <button type="button" class="search-mode-option" data-search-mode="match"><span>按简历智能匹配</span><small>根据技能、方向、经验和城市推荐岗位</small></button>
-        <button type="button" class="search-mode-option" data-search-mode="browse"><span>自由搜索岗位</span><small>按关键词、城市或职业方向查找</small></button>
+        <button type="button" class="search-mode-option" data-search-mode="match"><span>简历匹配</span></button>
+        <button type="button" class="search-mode-option" data-search-mode="browse"><span>自由搜索</span></button>
       </div>
       <p class="search-mode-help" id="search-mode-help"><strong>先选择一份简历</strong>，系统会计算岗位适配度并优先显示更匹配的机会。</p>
       <label class="browse-only">搜索岗位<input type="search" name="keyword" placeholder="岗位、公司或技能"></label>
       <label>城市<select name="city"><option value="">所有城市</option></select></label>
-      <label class="match-only search-resume-strong">选择用于匹配的简历<select name="resumeId"><option value="">选择简历</option></select></label>
+      <label class="match-only search-resume-strong">匹配简历<select name="resumeId"><option value="">选择简历</option></select></label>
       <div class="job-search-actions"><button class="button primary" id="job-search-submit" type="submit">开始智能匹配</button><button class="quiet" type="button" id="refresh-jobs">同步岗位源</button></div>
       <details class="disclosure search-more"><summary>更多筛选</summary><div class="fields">
         <label>学历<select name="education"><option value="">不限</option><option>大专</option><option>本科</option><option>硕士</option><option>博士</option></select></label>
         <label>经验<select name="experience"><option value="">不限</option><option>经验不限</option><option>1-3年</option><option>3-5年</option><option>5-10年</option></select></label>
-        <label>最低月薪（K）<input name="salaryMin" type="number" min="0" max="999"></label>
+        <div class="salary-control">
+          <label>最低月薪（K）<input name="salaryMin" type="number" min="0" max="999" placeholder="不限"></label>
+          <input id="salary-range" type="range" min="0" max="100" value="0" aria-label="最低月薪，0 到 100 K">
+        </div>
         <label>岗位分类<input name="category"></label>
         <label>行业<input name="industry"></label>
         <label>城市结果排序<select name="sort"><option value="latest">最新发布</option><option value="match">匹配优先</option></select></label>
@@ -60,17 +50,22 @@ export function jobs(root, signal, query){
         <label>排除城市（简历匹配）<input name="excludedCities" placeholder="使用逗号分隔"></label>
       </div></details>
     </form>
+    <p class="console-status" role="status"></p>
     <div class="job-tools"><button type="button" class="quiet match-only" id="job-agent">Agent 深度推荐</button>
       <details class="job-weights"><summary>查看岗位匹配权重</summary><div></div></details></div>
-    <section id="job-agent-result" aria-live="polite" hidden></section>
-    <p id="job-search-status" class="muted" role="status" hidden></p>
-    <div id="job-results" aria-live="polite"></div>
-  </div>`;
+
+    </aside></dialog>
+  </section><dialog class="career-explore-dialog" aria-label="职业星图"><button type="button" data-close-career aria-label="关闭职业星图">×</button><div id="career-map-content"></div></dialog>`;
   const form=$('#job-search',root), output=$('#job-results',root);
   const searchButton=$('button[type="submit"]',form);
   const refresh=$('#refresh-jobs',form);
+  const salaryRange = $('#salary-range',form);
+  const salaryInput = form.elements.salaryMin;
+  const syncSalaryRange = () => { salaryRange.value = salaryInput.value || 0; };
+  salaryInput.addEventListener('input',syncSalaryRange,{signal});
+  salaryRange.addEventListener('input',() => { salaryInput.value = salaryRange.value === '0' ? '' : salaryRange.value; },{signal});
   const modeHelp=$('#search-mode-help',root);
-  let searchMode = query.get('resumeId') ? 'match' : (query.get('q') || query.get('careerRole') ? 'browse' : 'match');
+  let searchMode = query.get('resumeId') ? 'match' : (query.get('search')==='browse' || query.get('q') || query.get('careerRole') ? 'browse' : 'match');
   let careerRole = query.get('careerRole') || '';
   let careerRoleName = '';
   function setSearchMode(mode, execute=false){
@@ -82,21 +77,51 @@ export function jobs(root, signal, query){
     searchButton.textContent = searchMode === 'match' ? '开始智能匹配' : '搜索岗位';
     const agentAction = $('#job-agent',root);
     if(agentAction) agentAction.hidden = searchMode !== 'match';
+    $('#job-agent-result',root).hidden=true;
     modeHelp.innerHTML = searchMode === 'match'
-      ? '<strong>先选择一份简历</strong>，系统会计算岗位适配度并优先显示更匹配的机会。'
+      ? '按简历匹配，查看你已有的优势和可补充的技能。'
       : '<strong>按岗位条件自由查找</strong>，不会叠加简历匹配排序。';
     if(searchMode === 'match') form.elements.keyword.value = '';
-    else form.elements.resumeId.value = '';
     if(execute) run(0,true);
   }
-  $$('[data-search-mode]',form).forEach(button=>button.addEventListener('click',()=>{ careerRole=''; careerRoleName=''; setSearchMode(button.dataset.searchMode,true); },{signal}));
+  $$('[data-search-mode]',form).forEach(button=>button.addEventListener('click',()=>{if(searchMode===button.dataset.searchMode)return;current?.abort();deck.idle();resultTools.innerHTML='';careerRole='';careerRoleName='';setSearchMode(button.dataset.searchMode);
+    playHarborSequence(form,timeline=>timeline.from(modeHelp,{opacity:.64,y:3,duration:.23}),signal);
+  },{signal}));
   const filterNames=['city','resumeId','education','experience','salaryMin','excludedCities','category','industry','sort','mode','year'];
   let current;
   let resultList=[];
   let lastQuery;
   form.elements.keyword.value = query.get('q') ?? (careerRole ? '' : role?.keyword ?? '');
   searchButton.disabled = refresh.disabled = true;
-  output.innerHTML = empty('正在查找岗位');
+  output.innerHTML = '<div class="job-result-tools"></div><div class="job-deck-mount"></div>';
+  const resultTools=$('.job-result-tools',output);
+  const deck=jobDeck($('.job-deck-mount',output),signal,(item,detailSignal,target,similar)=>jobDetail({...item,resumeId:lastQuery?.resumeId},detailSignal,target,similar));
+  const consoleDialog=$('.job-search-console',root),scene=$('.job-observatory',root),stopButton=$('.deck-stop',root);
+  function openConsole(mode){
+    if(mode&&mode!==searchMode){current?.abort();deck.idle();resultTools.innerHTML='';careerRole='';careerRoleName='';setSearchMode(mode);}
+    $('.console-status',root).textContent='';consoleDialog.showModal();
+  }
+  $$('[data-launch-mode]',root).forEach(button=>button.addEventListener('click',()=>openConsole(button.dataset.launchMode)));
+  $$('[data-open-console]',root).forEach(button=>button.addEventListener('click',()=>openConsole()));
+  $('[data-close-console]',root).addEventListener('click',()=>consoleDialog.close());
+  const cancelSearch=()=>{current?.abort();deck.idle();resultTools.innerHTML='';$('.deck-counter',root).textContent='本次观测已取消';};
+  stopButton.addEventListener('click',cancelSearch);
+  root.addEventListener('job-deck-state',event=>{
+    const phase=event.detail;scene.dataset.presentation=phase;
+    const busy=['gathering','receiving','entering'].includes(phase);
+    stopButton.hidden=!busy;
+    $('.observatory-top',root).inert=busy;$('.orbit-launcher',root).inert=busy;
+    document.querySelector('.bar').inert=busy;
+  },{signal});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!stopButton.hidden&&!consoleDialog.open){event.preventDefault();cancelSearch();}},{signal});
+  const careerDialog=$('.career-explore-dialog',root);
+  $('[data-open-career]',root).addEventListener('click',()=>careerDialog.showModal());
+  $('[data-close-career]',root).addEventListener('click',()=>careerDialog.close());
+  const motionButton=$('[data-observatory-motion]',root);
+  const syncMotion=()=>{const on=!document.body.classList.contains('no-motion');motionButton.textContent=on?'动效开':'动效关';motionButton.setAttribute('aria-pressed',String(on));};
+  motionButton.addEventListener('click',()=>document.querySelector('#motion').click());
+  document.addEventListener('atelier-motion-change',syncMotion,{signal});syncMotion();
+  signal.addEventListener('abort',()=>{document.querySelector('.bar').inert=false;if(careerDialog.open)careerDialog.close();if(consoleDialog.open)consoleDialog.close();},{once:true});
   signal.addEventListener('abort',()=>current?.abort(),{once:true});
 
   async function run(page=0, keepQuery=false){
@@ -105,6 +130,8 @@ export function jobs(root, signal, query){
     current = controller;
     let { keyword, city, resumeId, mode, year, ...filters } = Object.fromEntries(new FormData(form));
     keyword = keyword || ''; city = city || ''; resumeId = resumeId || '';
+    if(searchMode==='match'&&!resumeId){$('.console-status',root).textContent='先保存或选择一份简历，再开始匹配。';if(!consoleDialog.open)consoleDialog.showModal();form.elements.resumeId.focus();return;}
+    if(consoleDialog.open)consoleDialog.close();
     lastQuery={keyword,city,resumeId,mode,year,...filters};
     if (keepQuery) {
       try { localStorage.setItem('careernav-excluded-cities',JSON.stringify(filters.excludedCities.split(/[,，]/).map(city=>city.trim()).filter(Boolean))); } catch {}
@@ -112,6 +139,8 @@ export function jobs(root, signal, query){
     if (keepQuery) {
       const active = new URLSearchParams(location.hash.split('?')[1]);
       active.set('work','1');
+      if (searchMode === 'browse') active.set('search','browse');
+      else active.delete('search');
       if (careerRole) {
         active.set('careerRole',careerRole);
         active.delete('q');
@@ -129,7 +158,7 @@ export function jobs(root, signal, query){
     }
     const status = $('#job-search-status',root);
     status.hidden = true;
-    output.innerHTML=empty('正在查找岗位');
+    resultTools.innerHTML='';deck.loading(searchMode);
     try {
       let matches;
       let total;
@@ -167,7 +196,7 @@ export function jobs(root, signal, query){
           if (controller.signal.aborted) throw cause;
           status.textContent = year ? '混合检索暂时不可用，无法按该年份筛选。' : '混合检索暂时不可用，已切换为全量关键词分页。';
           status.hidden = false;
-          if (year) { output.innerHTML = empty('暂时无法按年份检索','清除年份后可以继续搜索。'); return; }
+          if (year) { deck.fail(new Error('暂时无法按年份检索，请清除年份后再试。')); return; }
           const data=await keywordSearch();
           matches=(data.items || []).map(job=>({job}));
           total=data.total;
@@ -176,39 +205,37 @@ export function jobs(root, signal, query){
       if(controller.signal.aborted) return;
       resultList=matches;
       render(total,page);
-    } catch(cause){ if(cause.name!=='AbortError') output.innerHTML=error(cause); }
+    } catch(cause){ if(!controller.signal.aborted&&!signal.aborted) deck.fail(cause); }
   }
 
   function render(total,page){
-    const matched = resultList.some(item=>item.matchScore != null);
-    output.innerHTML = `<div class="split results-title"><h2>${careerRole ? esc(careerRoleName || '职业方向')+'岗位' : (matched?'简历匹配':'岗位列表')}</h2>
-      <span class="muted">${total==null?`当前 ${resultList.length} 个岗位`:`共 ${esc(total)} 个岗位`}</span>
-      ${matched?`<button class="quiet" type="button" id="rerank">Agent 细化分析</button>`:''}</div>`+
-      (resultList.length ? `<div class="job-grid">${resultList.map((item,i)=>card(item,i)).join('')}</div>` : empty('没有找到符合条件的岗位','试试其他关键词或清除部分筛选条件。')) +
-      (total>24 ? `<nav class="pager" aria-label="岗位翻页"><button class="quiet" type="button" data-page="${page-1}" ${page===0?'disabled':''}>上一页</button><span>第 ${page+1} 页</span><button class="quiet" type="button" data-page="${page+1}" ${(page+1)*24>=total?'disabled':''}>下一页</button></nav>`:'');
-    $$('[data-job]',output).forEach(button=>button.addEventListener('click',task(button,()=>jobDetail(resultList[Number(button.dataset.job)],signal))));
-    $$('[data-page]',output).forEach(button=>button.addEventListener('click',()=>run(Number(button.dataset.page),true)));
-    const rerank=$('#rerank',output);
+    const matched=resultList.some(item=>jobScore(item)!=null);
+    $('.deck-heading h2',output).textContent=careerRole?(careerRoleName||'这个方向')+'的岗位':'接收你的下一种可能';
+    resultTools.innerHTML=`${careerRole?'<button class="quiet" type="button" data-clear-career>清除职业方向 ×</button>':''}${matched?'<button class="quiet" type="button" id="rerank">Agent 细化分析 ↗</button>':''}${total>24?`<nav class="pager" aria-label="岗位翻页"><button type="button" data-page="${page-1}" ${page===0?'disabled':''}>上一页</button><span>第 ${page+1} 页</span><button type="button" data-page="${page+1}" ${(page+1)*24>=total?'disabled':''}>下一页</button></nav>`:''}`;
+    deck.show(resultList,{total,mode:searchMode});
+    $('[data-clear-career]',resultTools)?.addEventListener('click',()=>{careerRole='';careerRoleName='';run(0,true);});
+    $$('[data-page]',resultTools).forEach(button=>button.addEventListener('click',()=>run(Number(button.dataset.page),true)));
+    const rerank=$('#rerank',resultTools);
     rerank?.addEventListener('click',task(rerank,async()=>{
       const list=resultList;
-      const response=await request('/jobs/recommend/agent',{method:'POST',data:{resumeId:Number(lastQuery.resumeId),jobIds:list.slice(0,12).map(item=>item.job.id)}});
-      if (resultList!==list || !output.isConnected) return;
-      if(!response.available) throw new Error('Agent 当前不可用，仍可查看已有匹配分析。');
+      const response=await request('/jobs/recommend/agent',{method:'POST',data:{resumeId:Number(lastQuery.resumeId),jobIds:list.slice(0,12).map(item=>item.job.id)},signal});
+      if(resultList!==list||!rerank.isConnected)return;
+      if(!response.available)throw new Error('Agent 当前不可用，仍可查看已有匹配分析。');
       const byId=new Map(response.items.map(item=>[item.jobId,item]));
-      resultList=list.map(item=>({...item,agent:byId.get(item.job.id)}));
-      render(total,page);
+      resultList=list.map(item=>({...item,agent:byId.get(item.job.id)}));render(total,page);
     }));
   }
   const agentButton = $('#job-agent',root), agentResult = $('#job-agent-result',root);
   agentButton.addEventListener('click',task(agentButton,async()=>{
     const {resumeId,city,excludedCities} = Object.fromEntries(new FormData(form));
     if (!resumeId) { form.elements.resumeId.focus(); throw new Error('先选择用于匹配的简历。'); }
+    if(consoleDialog.open)consoleDialog.close();
     agentResult.hidden = false;
-    agentResult.innerHTML = '<p class="panel" role="status">正在检索岗位并核对技能要求…</p>';
+    agentResult.innerHTML = '<button type="button" class="job-agent-close">收起推荐 ×</button><p class="panel" role="status">正在检索岗位并核对技能要求…</p>';
     try {
       const report = await request('/diagnoses/agent?'+params({resumeId,city,excludedCities,limit:8}),{method:'POST',data:{},signal});
       if (signal.aborted) return;
-      agentResult.innerHTML = `<section class="panel result-reveal"><h2>Agent 岗位推荐</h2><p>${esc(report.summary)}</p>
+      agentResult.innerHTML = `<button type="button" class="job-agent-close">收起推荐 ×</button><section class="panel result-reveal"><h2>Agent 岗位推荐</h2><p>${esc(report.summary)}</p>
         ${report.queries?.length ? `<div class="chips">${chips(report.queries)}</div>`:''}
         ${(report.recommendations || []).map(item=>`<article class="note"><h3>${esc(item.title)}</h3>
           <p>${[item.company,item.city,item.salary,item.contentOrigin==='AI_GENERATED'?'岗位描述含 AI 补全':''].filter(Boolean).map(esc).join(' · ')}</p>
@@ -221,11 +248,12 @@ export function jobs(root, signal, query){
         ${report.trace?.length ? `<details><summary>查看检索记录</summary><ol>${report.trace.map(item=>`<li>${esc(item)}</li>`).join('')}</ol></details>`:''}
         </section>`;
     } catch (cause) {
-      if (!signal.aborted) agentResult.innerHTML = `<div class="panel">${error(cause)}<p>可以继续使用下方岗位列表与简历规则匹配。</p></div>`;
+      if (!signal.aborted) agentResult.innerHTML = `<button type="button" class="job-agent-close">收起推荐 ×</button><div class="panel">${error(cause)}<p>可以继续使用岗位列表与简历规则匹配。</p></div>`;
     }
   }));
+  agentResult.addEventListener('click',event=>{if(event.target.closest('.job-agent-close'))agentResult.hidden=true;});
   bindWeights($('.job-weights',root),'/jobs/weights/ahp',signal);
-  const careerRoot = $('#career-map',root);
+  const careerRoot = $('#career-map-content',root);
   if (careerRoot) careerMap(careerRoot,signal,role=>{
     setSearchMode('browse');
     careerRole = role.id;
@@ -233,7 +261,7 @@ export function jobs(root, signal, query){
     form.elements.keyword.value = '';
     form.elements.category.value = '';
     run(0,true);
-    form.scrollIntoView({block:'start',behavior:'smooth'});
+    careerDialog.close();
   });
   form.addEventListener('submit',event=>{
     event.preventDefault();
@@ -241,8 +269,15 @@ export function jobs(root, signal, query){
     if (!searchButton.disabled) run(0,true);
   });
   refresh.addEventListener('click',task(refresh,async()=>{
-    await request('/jobs/refresh?'+params({keyword:form.elements.keyword.value,city:form.elements.city.value}),{method:'POST'});
-    if(!signal.aborted) await run(0,true);
+    const imported = await request('/jobs/refresh?'+params({keyword:form.elements.keyword.value,city:form.elements.city.value}),{method:'POST',signal});
+    if(signal.aborted) return;
+    if (!imported.length) {
+      $('.console-status',root).textContent = '本次同步没有返回新岗位。';
+      return;
+    }
+    await run(0,true);
+  },cause => {
+    if (!signal.aborted) $('.console-status',root).textContent = cause.message;
   }));
   Promise.allSettled([request('/jobs/cities',{signal}),request('/resumes',{signal})]).then(([cities,resumes])=>{
     if(signal.aborted)return;
@@ -250,35 +285,43 @@ export function jobs(root, signal, query){
     const resumeItems = resumes.status==='fulfilled' ? filterDemo(resumes.value) : [];
     if(resumes.status==='fulfilled') form.elements.resumeId.insertAdjacentHTML('beforeend',options(resumeItems,'',item=>item.ownerName+' · '+item.targetRole));
     setSearchMode(searchMode);
-    if(searchMode==='match' && !form.elements.resumeId.value && resumeItems.length) form.elements.resumeId.value = String(resumeItems[0].id);
+    const initial = resumeItems.find(item=>String(item.id)===activeResumeId()) || resumeItems[0];
+    if (initial) form.elements.resumeId.value = String(initial.id);
     for (const name of filterNames) {
       let value = query.get(name);
       if (name==='excludedCities' && value===null) {
         try { value = JSON.parse(localStorage.getItem('careernav-excluded-cities') || '[]').join('，'); } catch {}
       }
-      if (value) form.elements[name].value = value;
+      if (value && (name!=='resumeId' || resumeItems.some(item=>String(item.id)===value))) form.elements[name].value = value;
       if (form.elements[name].selectedIndex < 0) form.elements[name].selectedIndex = 0;
     }
+    syncSalaryRange();
+    $$('select',form).forEach(select=>holoSelect(select,signal));
+    bindResumeChoice(form.elements.resumeId,resumeItems,signal,{onChange:()=>{if(deck.element.dataset.state!=='idle')run(0,true);}});
     const page = Number(query.get('page'));
     searchButton.disabled = refresh.disabled = false;
-    run(Number.isSafeInteger(page) && page > 0 ? page : 0);
+    if(query.has('q')||query.has('resumeId')||query.has('careerRole')||sector)run(Number.isSafeInteger(page)&&page>0?page:0);
   });
 }
 
-function card(item,i){
-  const {job,agent}=item;
-  const score=agent?.finalScore ?? item.matchScore;
-  return `<article class="job panel">
-    <div class="split"><span class="chip">${esc(job.city || '地点待确认')}</span><strong>${esc(job.salary)}</strong></div>
-    <h3>${esc(job.title)}</h3><p class="muted">${esc(job.company)} · ${esc(job.experience || '经验未注明')}${isSample(job)?' · 示例岗位':''}</p>
-    <div class="chips">${chips(job.skills?.slice(0,5))}</div>
-    <div class="split"><small class="job-match">${item.missingSkills?.length ? '可查看技能差距' : score!=null ? '可查看匹配依据' : ''}</small><button class="quiet" type="button" data-job="${i}">查看详情 ↗</button></div>
-  </article>`;
+function jobScore(item) {
+  return item.agent?.finalScore ?? item.matchScore;
 }
 
-export function isSample(job){
-  return job.externalId?.startsWith('seed-') || job.source?.includes('示例');
+function jobInspectorHeading(job,item,includeActions = false) {
+  const score=jobScore(item);
+  const meta=[job.company,job.city,job.education,job.experience,isSample(job)&&'示例岗位'].filter(Boolean).map(esc).join(' · ');
+  return `<header class="job-inspector-heading">
+    <h3>${esc(job.title)}</h3>
+    <p class="job-inspector-meta">${meta}</p>
+    <div class="job-inspector-footer">
+      <div class="job-inspector-facts"><span>${esc(job.salary || '薪资未公开')}</span>${score==null?'':`<span>匹配 ${esc(score)} / 100</span>`}</div>
+      ${includeActions?jobActions(job,item.resumeId):''}
+    </div>
+  </header>`;
 }
+
+
 
 function bindWeights(detail, path, signal) {
   const output = $('div',detail);
@@ -299,16 +342,18 @@ function bindWeights(detail, path, signal) {
   });
 }
 
-function jobDetails(job) {
-  return `<p class="muted job-detail-meta">${[job.company,job.city,job.salary,job.education,job.experience,isSample(job)&&'示例岗位'].filter(Boolean).map(esc).join(' · ')}</p>
+function jobDetails(job, includeMeta = true) {
+  return `${includeMeta?`<p class="muted job-detail-meta">${[job.company,job.city,job.salary,job.education,job.experience,isSample(job)&&'示例岗位'].filter(Boolean).map(esc).join(' · ')}</p>`:''}
     <div class="chips">${chips(job.skills)}</div>
     <h3>岗位职责</h3><p class="pre-line">${esc(job.jobDescription || job.description || (job.responsibilities||[]).join('\n') || '暂无描述')}</p>
     <h3>任职要求</h3><p class="pre-line">${esc(job.jobRequirements || '暂无详情')}</p>
     <details class="disclosure job-weights"><summary>这条岗位的匹配权重</summary><div></div></details>`;
 }
 
-function jobActions(job) {
-  return `<div class="actions">${link('interview?work=1&job='+encodeURIComponent(job.id),'练习这个岗位的面试 ↗','button primary')}${isSample(job)?'':external(job.sourceUrl,'查看原岗位')}</div>`;
+function jobActions(job, resumeId) {
+  const query = new URLSearchParams({work:'1',job:String(job.id)});
+  if (resumeId) query.set('resume',resumeId);
+  return `<div class="actions">${link('interview?'+query,'用这个岗位练习','button primary')}${isSample(job)?'':external(job.sourceUrl,'查看原岗位')}</div>`;
 }
 
 async function jobPosting(root, signal, query) {
@@ -317,7 +362,7 @@ async function jobPosting(root, signal, query) {
     <header class="job-posting-header">
       <div class="job-posting-heading">
         <nav aria-label="岗位导航">
-          ${link(starPath(id,star),'← 返回星图','sector-back')}
+          ${link('jobs?work=1','← 返回岗位目录','sector-back')}
           ${link('jobs?work=1','全部岗位 ↗','sector-back')}
         </nav>
         <h1 id="job-posting-title">岗位详情</h1>
@@ -345,23 +390,64 @@ async function jobPosting(root, signal, query) {
   }
 }
 
-async function jobDetail(item, signal){
-  const job=await request('/jobs/'+item.job.id,{signal});
-  if(signal.aborted) return;
-  const score = item.agent?.finalScore ?? item.matchScore;
-  const dialog=showDialog(job.title,`${jobDetails(job)}
-    ${item.reasons?.length?`<h3>匹配依据</h3><ul>${item.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul>`:''}
-    ${item.missingSkills?.length?`<h3>可补充的技能</h3><div class="chips">${chips(item.missingSkills)}</div>`:''}
-    ${score==null?'':`<details class="disclosure job-detail-match"><summary>查看匹配评分</summary><p>系统分析 ${esc(score)} 分，仅用于对照简历与这条岗位要求。</p></details>`}
-    ${item.agent?.breakdown?.length?`<details class="disclosure"><summary>Agent 分析细项</summary>${item.agent.breakdown.map(row=>`<p>${esc(row.requirement)} · ${esc(row.status)}<br>${esc(row.evidence)}</p>`).join('')}</details>`:''}
-    ${jobActions(job)}
-    <div id="similar-jobs"></div>`);
-  bindWeights($('.job-weights',dialog),'/jobs/'+encodeURIComponent(job.id)+'/weights/ahp',signal);
-  $('a[href^="#"]',dialog)?.addEventListener('click',()=>$('#dialog').close());
-  request('/jobs/'+job.id+'/similar?limit=4',{signal}).then(items=>{
-    const target=$('#similar-jobs',dialog);
-    if(signal.aborted || !target || !items.length) return;
-    target.innerHTML=`<h3>相似岗位</h3><div class="stack">${items.map((entry,i)=>`<button type="button" class="row" data-similar="${i}"><strong>${esc(entry.title)}</strong><small>${esc(entry.company)} · ${esc(entry.city)}</small></button>`).join('')}</div>`;
-    $$('[data-similar]',target).forEach(button=>button.addEventListener('click',task(button,()=>jobDetail({job:items[Number(button.dataset.similar)]},signal))));
+async function jobDetail(item, signal, inspector, selectSimilar){
+  const id = encodeURIComponent(item.job.id);
+  const job = await request('/jobs/'+id,{signal});
+  if (signal.aborted) return;
+  const score = jobScore(item);
+  const hasMatch = item.reasons?.length || item.matchedSkills?.length;
+  const evidence = hasMatch || item.missingSkills?.length ? `<div class="job-evidence">
+    ${hasMatch?`<details class="job-match-reasons" open><summary>匹配依据</summary>
+      ${item.matchedSkills?.length?`<p>简历中的匹配技能</p><div class="match-evidence-list">${item.matchedSkills.map(skill=>`<details data-skill-evidence="${esc(skill)}"><summary>${esc(skill)}<span>查看简历原文</span></summary><div class="resume-proof"></div></details>`).join('')}</div>`:''}
+      ${item.reasons?.length?`<ul>${item.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul>`:''}
+    </details>`:''}
+    ${item.missingSkills?.length?`<section><h3>可补充的技能</h3><div class="chips">${chips(item.missingSkills)}</div></section>`:''}
+    </div>` : '';
+  const body = `${evidence}${jobDetails(job,!inspector)}
+    ${score==null || inspector?'':`<details class="disclosure job-detail-match"><summary>查看匹配评分</summary><p>系统分析 ${esc(score)} 分，仅用于对照简历与这条岗位要求。</p></details>`}
+    ${item.agent?.breakdown?.length?`<details class="disclosure job-detail-match"><summary>Agent 分析细项</summary>${item.agent.breakdown.map(row=>`<p>${esc(row.requirement)} · ${esc(row.status)}<br>${esc(row.evidence)}</p>`).join('')}</details>`:''}
+    ${inspector?'':jobActions(job,item.resumeId)}<div class="job-similar"></div>`;
+  let content;
+  if (inspector) {
+    inspector.innerHTML = jobInspectorHeading(job,item,true) + `<div class="job-inspector-scan" aria-hidden="true"></div><div class="job-inspector-content">${body}</div>`;
+    content = inspector;
+    scanJob(content,signal);
+  } else {
+    content = showDialog(job.title,body);
+    $('a[href^="#"]',content)?.addEventListener('click',()=>$('#dialog').close());
+  }
+  let resumeRequest;
+  for (const disclosure of $$('[data-skill-evidence]',content)) {
+    disclosure.addEventListener('toggle',async()=>{
+      if (!disclosure.open || disclosure.dataset.loaded === 'true') return;
+      const proof = $('.resume-proof',disclosure);
+      proof.textContent = '正在读取这份简历…';
+      try {
+        if (!item.resumeId) throw new Error('请先选择用于匹配的简历。');
+        resumeRequest ||= request('/resumes/'+encodeURIComponent(item.resumeId),{signal}).catch(cause=>{resumeRequest=null;throw cause;});
+        const resume = await resumeRequest;
+        if (signal.aborted) return;
+        const term = disclosure.dataset.skillEvidence.toLowerCase();
+        const passages = [
+          ...(resume.skills || []).map(skill=>['技能',skill]),
+          ...(resume.projects || []).flatMap(project=>[project.techStack,project.description,project.highlight].filter(Boolean).map(text=>[project.name,text])),
+          ...(resume.experiences || []).flatMap(experience=>[experience.description,experience.achievement].filter(Boolean).map(text=>[experience.company,text]))
+        ].filter(([,text])=>String(text).toLowerCase().includes(term));
+        proof.innerHTML = passages.length ? passages.slice(0,4).map(([label,text])=>`<blockquote><small>${esc(label)}</small><p>${esc(text)}</p></blockquote>`).join('') : '<p>简历结构化内容中没有找到对应原句，可回编辑台补充证据。</p>';
+        disclosure.dataset.loaded = 'true';
+      } catch(cause) {
+        if (!signal.aborted) proof.textContent = cause.message+' 关闭后展开可重试。';
+      }
+    },{signal});
+  }
+  const similarTarget = $('.job-similar',content);
+  bindWeights($('.job-weights',content),'/jobs/'+id+'/weights/ahp',signal);
+  request('/jobs/'+id+'/similar?limit=4',{signal}).then(items=>{
+    if (signal.aborted || !similarTarget.isConnected || !items.length) return;
+    similarTarget.innerHTML=`<h3>相似岗位</h3><div class="stack">${items.map((entry,i)=>`<button type="button" class="row" data-similar="${i}"><strong>${esc(entry.title)}</strong><small>${esc(entry.company)} · ${esc(entry.city)}</small></button>`).join('')}</div>`;
+    $$('[data-similar]',similarTarget).forEach(button=>button.addEventListener('click',task(button,()=>{
+      const similar = {job:items[Number(button.dataset.similar)],resumeId:item.resumeId};
+      return selectSimilar ? selectSimilar(similar) : jobDetail(similar,signal);
+    })));
   }).catch(()=>{});
 }
