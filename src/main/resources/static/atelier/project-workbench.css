@@ -91,7 +91,34 @@ body[data-layer="work"][data-route="project"] .project-layout .button.primary:ho
 }
 .project-pane-heading h3 { margin: 0; color: #f0dfc7; font-size: .88rem; }
 .project-pane-heading > span { color: #aebac3; font-size: .74rem; }
-#project-dimension { width: auto; min-height: 30px; padding: 3px 25px 3px 8px; font-size: .75rem; }
+#work-content .project-coach #project-dimension {
+  --control-surface: #172233;
+  --control-border: #6c7d91;
+  --control-accent: #e4b981;
+  appearance: auto;
+  width: auto;
+  min-height: 34px;
+  padding-block: 3px;
+  padding-inline-start: 9px;
+  background-color: var(--control-surface);
+  border-color: var(--control-border);
+  color: #f2e8d7;
+  color-scheme: dark;
+  font-size: .75rem;
+}
+#work-content .project-coach #project-dimension:is(:hover,:focus-visible,:open) { border-color: var(--control-accent); }
+#project-dimension option { background: var(--control-surface); color: #f2e8d7; }
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  #work-content .project-coach #project-dimension { appearance: base-select; }
+  #project-dimension::picker(select) {
+    border-color: var(--control-border);
+    box-shadow: 0 12px 28px #090f1bcc;
+  }
+  #project-dimension option:is(:hover,:focus-visible) { background: #34435b; color: #fff1d9; }
+  #project-dimension option:checked { background: var(--control-accent); color: #251b10; }
+  #project-dimension option:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+  #project-dimension option::checkmark { color: currentColor; }
+}
 #project-files, #project-symbols, #project-questions, #source-explorer pre {
   overflow: auto;
   overscroll-behavior: contain;

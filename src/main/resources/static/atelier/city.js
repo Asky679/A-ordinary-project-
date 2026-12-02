@@ -17,7 +17,7 @@ async function nextStep(signal) {
 
 export function city(root,signal) {
   root.innerHTML=`<section class="city golden-city" aria-labelledby="city-title">
-    <div class="city-map-world"><div class="city-map-plane"><img class="city-map-art" src="/atelier/visuals/golden-city.png" alt="黄昏中的金色玻璃滨水小城，五座功能建筑沿街道与海岸分布" fetchpriority="high"><div class="city-map-reflections" aria-hidden="true"></div><nav class="city-map-landmarks" aria-label="城市功能建筑">${places.map(p=>`<button type="button" class="city-landmark" data-destination="${p.id}" style="--map-x:${p.x}%;--map-y:${p.y}%" aria-expanded="false" aria-controls="city-place-card"><span class="map-beacon">${placeIcon(p.id)}</span><span class="map-label">${p.name}</span></button>`).join('')}</nav></div></div>
+    <div class="city-map-world"><div class="city-map-plane"><img class="city-map-art" src="/atelier/visuals/golden-city.webp" alt="黄昏中的金色玻璃滨水小城，五座功能建筑沿街道与海岸分布" fetchpriority="high"><div class="city-map-reflections" aria-hidden="true"></div><nav class="city-map-landmarks" aria-label="城市功能建筑">${places.map(p=>`<button type="button" class="city-landmark" data-destination="${p.id}" style="--map-x:${p.x}%;--map-y:${p.y}%" aria-expanded="false" aria-controls="city-place-card"><span class="map-beacon">${placeIcon(p.id)}</span><span class="map-label">${p.name}</span></button>`).join('')}</nav></div></div>
     <header class="city-intro"><h1 id="city-title">下一站，<br>由你抵达。</h1><p>一座关于你的未来之城。<br>选择一个地方，开始今天的准备。</p></header>
     <aside id="city-place-card" class="city-place-card" aria-labelledby="city-place-name" hidden>
       <button type="button" class="city-place-close" aria-label="关闭地点介绍">×</button>

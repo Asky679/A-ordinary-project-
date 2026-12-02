@@ -1,11 +1,23 @@
 .quick-nav { --tray-bg:#182631; --tray-edge:#465d69; --tray-ink:#f4ead8; --tray-active:#344955; }
-body[data-route="studio"][data-layer="cover"] .quick-nav { --tray-bg:#2c211a; --tray-edge:#765e45; --tray-active:#49362a; }
 body[data-route="studio"][data-layer="work"] .quick-nav { --tray-bg:#f6eee1; --tray-edge:#b2a18d; --tray-ink:#2f3036; --tray-active:#ebdbc1; }
-body[data-route="interview"] .quick-nav { --tray-bg:#30241e; --tray-edge:#775b48; --tray-active:#503a2e; }
+body[data-route="interview"][data-layer="work"] .quick-nav { --tray-bg:#30241e; --tray-edge:#775b48; --tray-active:#503a2e; }
 body[data-route="growth"][data-layer="work"] .quick-nav { --tray-bg:#edf3e9; --tray-edge:#a6b8a5; --tray-ink:#243f34; --tray-active:#d8e8d4; }
-body[data-route="growth"][data-layer="cover"] .quick-nav { --tray-bg:#1b342d; --tray-edge:#507366; --tray-active:#2b4b40; }
-body[data-route="jobs"] .quick-nav { --tray-bg:#142a3f; --tray-edge:#4b6680; --tray-active:#284760; }
-body[data-route="project"] .quick-nav { --tray-bg:#1b2435; --tray-edge:#4a5d7b; --tray-active:#304565; }
+body[data-route="jobs"][data-layer="work"] .quick-nav { --tray-bg:#142a3f; --tray-edge:#4b6680; --tray-active:#284760; }
+body[data-route="project"][data-layer="work"] .quick-nav { --tray-bg:#1b2435; --tray-edge:#4a5d7b; --tray-active:#304565; }
+
+body[data-layer="cover"][data-route="interview"] .bar .quick-nav nav {
+  --tray-bg:#392a21; --tray-edge:#ceab7d; --tray-active:#503a2e; --tray-icon-bg:#e9bd82;
+}
+body[data-layer="cover"]:is([data-route="jobs"],[data-route="studio"],[data-route="project"]) .bar .quick-nav nav {
+  --tray-bg:#192c30; --tray-edge:#aa885d; --tray-active:#35423b; --tray-icon-bg:#ddc093;
+}
+body[data-layer="cover"][data-route="growth"] .bar .quick-nav nav {
+  --tray-bg:#243a2e; --tray-edge:#a4a578; --tray-active:#3b4c35; --tray-icon-bg:#d9d1a6;
+}
+body[data-layer="cover"]:has(.gold-room) .bar .quick-nav nav {
+  --tray-ink:#f8e8d1;
+  --tray-icon-ink:#302419;
+}
 body[data-route] .bar .quick-nav nav {
   box-sizing: border-box;
   width: min(220px,calc(100vw - 28px));
@@ -33,14 +45,23 @@ body[data-route] .bar .quick-nav nav a {
   transition: background-color .16s ease;
 }
 body[data-route] .bar .quick-nav nav a:is(:hover,:focus-visible,[aria-current="page"]) { background: var(--tray-active); color: var(--tray-ink); }
+@media (max-width:560px) {
+  body[data-layer="cover"]:has(.gold-room) .bar .quick-nav {
+    position:static;
+  }
+  body[data-layer="cover"]:has(.gold-room) .bar .quick-nav nav {
+    inset-inline:16px auto;
+    inset-block-start:100%;
+  }
+}
 .quick-destination-icon {
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
   border-radius: 7px;
-  color: var(--icon-ink,#403625);
-  background: var(--icon-bg,#dfc59d);
+  color:var(--tray-icon-ink,var(--icon-ink,#403625));
+  background:var(--tray-icon-bg,var(--icon-bg,#dfc59d));
 }
 .quick-destination-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 [data-destination-icon="library"] { --icon-bg:#dabb9a; --icon-ink:#563c27; }
@@ -50,16 +71,30 @@ body[data-route] .bar .quick-nav nav a:is(:hover,:focus-visible,[aria-current="p
 [data-destination-icon="project"] { --icon-bg:#c1c9ef; --icon-ink:#303f67; }
 .quick-entry-arrow { opacity: 0; color: currentColor; font-size: .74rem; }
 .quick-nav a:is(:hover,:focus-visible,[aria-current]) .quick-entry-arrow { opacity: 1; }
-body[data-route="interview"] .gold-room-point { --seat-border:#adc3dc; --seat-panel:#182d43eb; --seat-ink:#eaf2ff; }
-body[data-route="interview"] .gold-room-point.gold-room-meeting { --seat-border:#e1b588; --seat-panel:#432a20eb; --seat-ink:#ffedda; }
+.gold-room[data-room="interview"] {
+  --cafe-gold:#e9bd82;
+  --cafe-gold-hover:#f6d5a6;
+  --cafe-gold-edge:#f0c894;
+  --cafe-ink:#2f2116;
+}
+body[data-route="interview"] .gold-room-point { --seat-border:#e1b588; --seat-panel:#432a20eb; --seat-ink:#ffedda; }
 body[data-route="interview"] .gold-room-point > :is(span,b) {
   color: var(--seat-ink);
   border-color: var(--seat-border);
   background: var(--seat-panel);
 }
 body[data-route="interview"] .gold-room-point:is(:hover,:focus-visible) > span { background: var(--seat-ink); color: var(--seat-panel); }
-body[data-route="interview"] .gold-room-actions .gold-room-primary { background: #dce9f5; color: #1d334a; border-color: #adc3dc; }
-body[data-route="interview"] .gold-room-actions .gold-room-secondary { background: #472d22cc; color: #ffe3c9; border-color: #e1b588; }
+.gold-room[data-room="interview"] .gold-room-actions .gold-room-primary {
+  background:var(--cafe-gold);
+  color:var(--cafe-ink);
+  border-color:var(--cafe-gold-edge);
+}
+.gold-room[data-room="interview"] .gold-room-actions .gold-room-primary:is(:hover,:focus-visible) {
+  background:var(--cafe-gold-hover);
+  color:var(--cafe-ink);
+}
+body[data-route="interview"] .gold-room-actions .gold-room-secondary { color:#ffe3c9; text-shadow:0 1px 5px #21150e; }
+body[data-route="interview"] .gold-room-actions .gold-room-secondary:focus-visible { text-decoration:underline; text-underline-offset:.28em; }
 .interview-scene[data-cafe-room="window"] figcaption { background: linear-gradient(transparent,#111d31e8); }
 .interview-scene[data-cafe-room="meeting"] figcaption { background: linear-gradient(transparent,#28170ff0); }
 .interview-scene[data-cafe-room] figcaption p { color: #f3e8dc; }

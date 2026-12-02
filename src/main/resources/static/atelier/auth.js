@@ -10,6 +10,7 @@ const userBox = () => document.getElementById('auth-user');
 const logoutButton = () => document.getElementById('logout');
 const demoAdminButton = () => document.getElementById('demo-admin');
 let onAuthenticated = null;
+let presentLanding;
 let currentUserValue = null;
 let syncAuthScene = () => {};
 
@@ -131,17 +132,18 @@ function setPanelOpen(open) {
   else if (!open && card.open) card.close();
 }
 
-function showGate(openLogin = false) {
+async function showGate(openLogin = false) {
   const panel = gate();
   if (!panel.hidden) return;
   panel.hidden = false;
   document.body.classList.add('auth-locked');
   document.querySelector('.bar').inert = true;
   document.getElementById('content').hidden = true;
-  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+  document.querySelectorAll('dialog[open]:not(#scene-loader)').forEach(dialog => dialog.close());
   applyUser(null);
   selectTab('login');
   panel.scrollTop = 0;
+  if (!await presentLanding(panel) || panel.hidden) return;
   setPanelOpen(openLogin);
   if (!openLogin) enterLanding(panel);
 }
@@ -179,7 +181,6 @@ async function submit(path, data) {
     hideGate(result.user);
     document.body.dataset.authArrival = 'true';
     onAuthenticated?.();
-    document.getElementById('content').focus({preventScroll:true});
   } catch (error) {
     errorBox().textContent = error.message;
   }
@@ -200,8 +201,9 @@ export function dataKindLabel(item) {
   return item?.dataKind === 'DEMO' ? '演示数据' : item?.dataKind === 'REAL' ? '真实数据' : '历史数据';
 }
 
-export async function initAuth(authenticatedCallback) {
+export async function initAuth(authenticatedCallback, landingCallback) {
   onAuthenticated = authenticatedCallback;
+  presentLanding = landingCallback;
   const panel = gate();
   syncAuthScene = initAuthScene(panel);
   initLandingMotion(panel);
@@ -264,7 +266,7 @@ export async function initAuth(authenticatedCallback) {
   });
   window.addEventListener('careernav:unauthorized', () => showGate(true));
   if (!token()) {
-    showGate(Boolean(location.hash && location.hash !== '#home' || location.search));
+    await showGate(Boolean(location.hash && location.hash !== '#home' || location.search));
     return false;
   }
   let user;
@@ -272,7 +274,7 @@ export async function initAuth(authenticatedCallback) {
     user = await authFetch('/me');
   } catch {
     localStorage.removeItem(TOKEN_KEY);
-    showGate();
+    await showGate();
     return false;
   }
   hideGate(user);

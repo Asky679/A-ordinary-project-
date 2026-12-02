@@ -5,7 +5,7 @@ import { $, $$, esc, date, options, empty, link, task, notify, confirmAction } f
 import { playHarborSequence, revealHarborPanel } from './harbor-motion.js';
 import { unfoldRecord } from './interior-motion.js?v=task-interiors-3';
 import { activeResumeId, bindResumeChoice } from './resume-choice.js';
-import { cafeSeatArt, cafeWaitDots, mountCafeSession } from './cafe-session.js?v=dialogue-3';
+import { cafeSeatArt, cafeWaitDots, mountCafeSession } from './cafe-session.js?v=type-reply-1';
 
 const answerDrafts = new Map();
 const advisoryFeedback = value => String(value || '')
@@ -568,7 +568,7 @@ export async function interview(root, signal, query) {
       </div>`).join('');
   }
 
-  function showSession(session, moveFocus) {
+  function showSession(session, moveFocus, presentation) {
     if (signal.aborted) return;
     const index = sessions.findIndex(item => item.id === session.id);
     const changedStatus = index < 0 || sessions[index].status !== session.status;
@@ -600,7 +600,7 @@ export async function interview(root, signal, query) {
         const room = isPressure ? 'meeting' : 'window';
         showRoom(room);
         seat = mountCafeSession(chat,{
-          signal,room,settings,onUpdate:updated=>showSession(updated,true),formatFeedback:advisoryFeedback,
+          signal,room,settings,onUpdate:(updated,presentation)=>showSession(updated,true,presentation),formatFeedback:advisoryFeedback,
           send:(item,answer)=>request('/interviews/'+item.id+'/answers',{method:'POST',data:{
             answer,questionAt:item.messages?.findLast(message=>message.role==='assistant')?.timestamp
           },signal}),
@@ -608,7 +608,7 @@ export async function interview(root, signal, query) {
         });
       }
       chat.dataset.session = session.id;
-      seat.update(session);
+      seat.update(session,presentation);
       if (!sameSession && moveFocus) {
         chat.scrollIntoView({block:'nearest'});
         seat.focus();

@@ -1,5 +1,5 @@
 import { $, esc, confirmAction } from './ui.js';
-import { playHarborSequence } from './harbor-motion.js';
+import { harborMotionEnabled, playHarborSequence } from './harbor-motion.js';
 
 export const cafeWaitDots = '<span class="cafe-wait-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
 
@@ -71,6 +71,7 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
   const undoButton = $('[data-cafe-undo]',seat);
   const settingsBack = $('[data-cafe-settings-back]',settings);
   let current, draftKey, queued;
+  let replyFrame, finishReply;
   let pending = false;
   let rendered = [];
 
@@ -79,6 +80,9 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
   }
   function showLatest() {
     log.scrollTop = log.scrollHeight;
+  }
+  function isAtLatest() {
+    return log.scrollHeight - log.scrollTop - log.clientHeight < 50;
   }
   function setBusy(value, message = '', waitingForReply = false) {
     pending = value;
@@ -92,9 +96,52 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
     status.textContent = message;
   }
 
-  function update(session) {
+  function typeReply(paragraph) {
+    const text = paragraph.textContent;
+    const characters = typeof Intl.Segmenter === 'function'
+      ? Array.from(new Intl.Segmenter('zh').segment(text), item => item.segment)
+      : Array.from(text);
+    if (characters.length < 2) return;
+
+    const preview = paragraph.cloneNode(false);
+    // Expose the complete reply to the live log once, without announcing every character.
+    preview.setAttribute('aria-hidden','true');
+    const visibleText = preview.appendChild(document.createTextNode(characters[0]));
+    paragraph.replaceWith(preview);
+    setBusy(true,'面试官正在回复…');
+
+    const started = performance.now();
+    const interval = Math.min(22,3000 / characters.length);
+    let shown = 1;
+    finishReply = () => {
+      cancelAnimationFrame(replyFrame);
+      finishReply = null;
+      const follow = isAtLatest();
+      preview.replaceWith(paragraph);
+      setBusy(false);
+      if (follow) showLatest();
+    };
+    function frame(now) {
+      const count = Math.max(1,Math.floor((now - started) / interval) + 1);
+      if (count >= characters.length || !harborMotionEnabled()) {
+        finishReply();
+        return;
+      }
+      if (count > shown) {
+        const follow = isAtLatest();
+        visibleText.appendData(characters.slice(shown,count).join(''));
+        shown = count;
+        if (follow) showLatest();
+      }
+      replyFrame = requestAnimationFrame(frame);
+    }
+    replyFrame = requestAnimationFrame(frame);
+  }
+
+  function update(session, { revealReply = false } = {}) {
+    finishReply?.();
     const first = !current;
-    const atLatest = log.scrollHeight - log.scrollTop - log.clientHeight < 50;
+    const atLatest = isAtLatest();
     queued?.remove();
     queued = null;
     current = session;
@@ -109,12 +156,14 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
       return item.role === next.role && item.content === next.content && item.feedback === next.feedback;
     });
     const additions = messages.slice(append ? rendered.length : 0);
+    const hasNewReply = append && additions.at(-1)?.role === 'assistant';
+    const shouldType = revealReply && hasNewReply && harborMotionEnabled();
     if (!append) list.replaceChildren();
     list.insertAdjacentHTML('beforeend',additions.map(item=>renderMessage(item,formatFeedback)).join(''));
     rendered = messages;
     if (first) {
       playHarborSequence(seat,timeline=>timeline.from(seat,{opacity:.72,duration:.24}),controller.signal);
-    } else if (append && additions.at(-1)?.role === 'assistant') {
+    } else if (hasNewReply && !shouldType) {
       playHarborSequence(list,timeline=>timeline.from(list.lastElementChild,{opacity:.56,y:5,duration:.24}),controller.signal);
     }
 
@@ -126,8 +175,17 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
     undoButton.hidden = !messages.some(message=>message.role === 'user');
     input.value = drafts.get(draftKey) || '';
     setBusy(false);
+    if (shouldType) {
+      typeReply($('article > p',list.lastElementChild));
+    }
     if (first || atLatest || !append) showLatest();
   }
+
+  function finishReplyWithoutMotion() {
+    if (!harborMotionEnabled()) finishReply?.();
+  }
+  document.addEventListener('atelier-motion-change',finishReplyWithoutMotion,events);
+  document.addEventListener('visibilitychange',finishReplyWithoutMotion,events);
 
   input.addEventListener('input',()=>drafts.set(draftKey,input.value),events);
   input.addEventListener('keydown',event=>{
@@ -171,7 +229,7 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
     drafts.delete(submittedKey);
     if (controller.signal.aborted || !seat.isConnected) return;
     if (restoreFocus && document.activeElement === document.body) focusAnswer();
-    onUpdate(updated);
+    onUpdate(updated,{revealReply:true});
   },events);
 
   undoButton.addEventListener('click',async()=>{
@@ -215,6 +273,8 @@ export function mountCafeSession(chat, { signal, room, settings, onUpdate, send,
 
   function dispose() {
     controller.abort();
+    cancelAnimationFrame(replyFrame);
+    finishReply = null;
     signal.removeEventListener('abort',dispose);
     settings.hidden = false;
     settingsBack.hidden = true;

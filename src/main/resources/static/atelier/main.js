@@ -1,12 +1,13 @@
 import { $, routes, error } from './ui.js';
 import { cover, workHeader } from './spaces.js?v=city-flow-1';
-import { city } from './city.js?v=place-cards-1';
+import { city } from './city.js?v=scene-arrival-1';
 import { showHarborView, stopHarborMotion } from './harbor-motion.js';
 import { studio } from './studio.js?v=scan-import-1';
 import { jobs } from './jobs.js?v=live-data-1';
-import { interview, growth } from './practice.js?v=dialogue-3';
+import { interview, growth } from './practice.js?v=type-reply-1';
 import { project } from './project.js?v=source-preview-1';
-import { initAuth } from './auth.js';
+import { initAuth, currentUser } from './auth.js';
+import { closeSceneLoader, waitForScene } from './scene-loader.js';
 import './interaction.js?v=room-feedback-1';
 
 const root = $('#content');
@@ -57,10 +58,14 @@ function harborView(route, query, working) {
   return 'cabin';
 }
 
-async function navigate(focus = false){
+function beginNavigation() {
   controller?.abort();
   controller = new AbortController();
-  const {signal} = controller;
+  return controller.signal;
+}
+
+async function navigate(focus = false, from = document.body.dataset.route){
+  const signal = beginNavigation();
   if (/^#workflow(?:\?|$)/.test(location.hash)) history.replaceState(history.state,'','#home');
   const route = routeFromUrl();
   const query = new URLSearchParams(location.hash.split('?')[1]);
@@ -98,41 +103,35 @@ async function navigate(focus = false){
     let ready;
     if (route === 'home') {
       city(root, signal);
+      if (!await waitForScene('map', root, signal)) return;
     } else if (working) {
+      closeSceneLoader();
       root.innerHTML = workHeader(route, query) + '<div id="work-content"></div>';
       ready = views[route]($('#work-content', root), signal, query);
     } else {
+      closeSceneLoader();
       cover(root, route, signal);
     }
     const authArrival = document.body.dataset.authArrival;
     delete document.body.dataset.authArrival;
-    if (!authArrival && !working) showHarborView(root,route,signal);
+    if (!working && (route === 'home' || !authArrival)) showHarborView(root,route,signal);
     if (focus) {
-      const selected = $('.job-star[aria-pressed="true"]',root);
+      const selected = route === 'home' && Object.hasOwn(views,from) && from !== 'home'
+        ? $(`.city-landmark[data-destination="${from}"]`,root)
+        : $('.job-star[aria-pressed="true"]',root);
       (selected || root).focus({preventScroll:true});
     }
     await ready;
   } catch(cause){
     if(signal.aborted) return;
+    closeSceneLoader();
     const target=$('.workspace',root);
     if(target) target.innerHTML=error(cause);
     else root.innerHTML=error(cause);
   }
 }
 window.addEventListener('hashchange', () => {
-  const from = document.body.dataset.route;
-  const to = routeFromUrl();
-  const requestedHash = location.hash;
-  const openRoute = () => {
-    if (location.hash !== requestedHash) return;
-    navigate(true);
-    if (to === 'home' && from && from !== 'home') {
-      const nearby = $(`.city-landmark[data-destination="${from}"]`,root);
-      if (nearby) nearby.focus({preventScroll:true});
-    }
-  };
-  if (to === 'home') document.body.dataset.authArrival = 'true';
-  openRoute();
+  if (currentUser()) navigate(true);
 });
 
 document.addEventListener('keydown', event => {
@@ -165,4 +164,4 @@ document.addEventListener('pointerdown',event => {
 });
 $('.skip').addEventListener('click',event=>{event.preventDefault();root.focus();});
 window.addEventListener('careernav:demo-filter-changed', () => navigate());
-initAuth(() => navigate());
+initAuth(() => navigate(true), panel => waitForScene('landing', panel, beginNavigation()));

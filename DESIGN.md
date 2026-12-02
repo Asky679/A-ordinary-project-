@@ -2,6 +2,14 @@
 
 现行城市导航已移除独立的「求职准备」。匹配到岗位后，可以从岗位详情进入面试练习，完成后在成长记录复盘。旧的求职准备地址回到城市地图。
 
+## 起始页、城市地图与书架全屏 · 2026-12-02
+
+五个房间入口页的快捷菜单使用各自场景的配色。简历工作室是深木与暖纸，面试咖啡馆是胡桃木与琥珀，职业天文馆是深青与古铜，成长花园是苔绿与浅黄铜，项目观察室是深棕与浅铜。同一菜单的六个图标沿用各自形状，底色随房间变化。面试咖啡馆的标准练习按钮和窗边圆桌热点用同一暖金色，热点文字落在细金边的深木底上。「里间 · 压力练习」以暖色文字直接落在照片上，悬停和键盘聚焦显示下划线。
+
+首次打开、登录进入地图、从房间回地图都等待目标场景图片解码。起始页用水波与灯光，地图用三座城市建筑的轮廓，进度条按完成的不同图片推进。图片齐备后从中线揭幕，失败时保留加载层并提供重试。减弱动效和全局关闭动效时只显示静态进度，图片齐备后直接进入。对照 [Aceternity Loaders](https://ui.aceternity.com/components/loader) 的单一视觉重心和 [React Bits Animated Content](https://reactbits.dev/animations/animated-content) 的短揭幕节奏，用原生 CSS 和真实解码状态实现。
+
+书架作为全屏场景使用四边定位，覆盖通用工作区的 1580px 宽度上限。
+
 ## 场景环境动效
 
 观测台待机启用青蓝扫描、暖金轨道节点和星点呼吸。卡环停稳后才亮起结果定位与读数，现有卡环不改时间线。职业星图、设置和岗位详情保留局部入场。参考 [Aceternity Background Beams](https://ui.aceternity.com/components/background-beams) 的沿线光感和 [React Bits Animated Content](https://reactbits.dev/animations/animated-content) 的局部显现节奏，使用项目本地 SVG、CSS 和 GSAP。地图水面、窗光、书架灯、咖啡馆窗光与台灯、成长花园自然光、源码屏幕亮度各自缓慢变化，光层不接收指针。减弱动效时保留静态光层。
@@ -20,7 +28,7 @@
 
 标准练习和压力练习都在左侧按简历与岗位、面试方式、项目线索顺序确认。右侧从准备到对话保留同一个摄影场景，标准练习在窗边圆桌，压力练习在里间卡座。
 
-开始后左侧原地切换为对话。面试官在左，回答在右，点评收在对应回答下方。发送后先显示当前回答，收到实际响应再追加新问题。提交失败把原文字还给输入框。历史可滚动回看，输入区留在底部，Enter 发送、Shift+Enter 换行，输入法组词期间不会误发。减弱动效时新问题直接显示。
+开始后左侧原地切换为对话。面试官在左，回答在右，点评收在对应回答下方。发送后先显示当前回答，收到实际响应后在同一气泡逐字显示新问题。提交失败把原文字还给输入框。历史可滚动回看，输入区留在底部，Enter 发送、Shift+Enter 换行，输入法组词期间不会误发。关闭动效或减弱动效时，新问题直接显示。逐字显示采用可调节奏，去掉循环和光标，让注意力留在当前问题上。[React Bits Text Type](https://reactbits.dev/text-animations/text-type) · [Aceternity Typewriter Effect](https://ui.aceternity.com/components/typewriter-effect)
 
 读取资料时左栏显示暖纸色占位，开始请求在原按钮提示状态，发送等待在对话末尾显示暖色呼吸点。对照 Aceternity 的状态加载器和 React Bits 的局部入场后，采用真实请求驱动的局部等待反馈，以及 0.16–0.24 秒的单条消息或左栏入场。右侧照片位置固定。等待动效最多呼吸四轮，之后保留静止提示。系统减弱动效或全局关闭动效时，提示保持可读。[Aceternity Multi Step Loader](https://ui.aceternity.com/components/multi-step-loader) · [React Bits Animated Content](https://reactbits.dev/animations/animated-content)
 

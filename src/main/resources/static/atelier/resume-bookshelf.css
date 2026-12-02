@@ -1,8 +1,8 @@
 /* One shelf. Blank bindings, dark leather, covers reveal on deliberate hover. */
-html:has(.bookshelf-room),body:has(.bookshelf-room){height:100%;overflow:hidden;overscroll-behavior:none}
+html:has(.bookshelf-room),body:has(.bookshelf-room){height:100%;overflow:hidden;overscroll-behavior:none;background:#282015}
 body:has(.bookshelf-room) .bar,body:has(.bookshelf-room) .room-work-masthead{display:none}
 body:has(.bookshelf-room) #work-content{position:fixed;inset:0;overflow:hidden}
-.bookshelf-room.workspace{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;margin:0;padding:0;overflow:hidden;color:#e5d8c2;background:#282015;font-family:Aptos,'Microsoft YaHei',sans-serif;isolation:isolate}
+body[data-layer="work"] #work-content > .bookshelf-room{position:fixed;inset:0;width:auto;height:auto;max-width:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;color:#e5d8c2;background:#282015;font-family:Aptos,'Microsoft YaHei',sans-serif;isolation:isolate}
 .bookshelf-room .bookshelf-scene{position:absolute;inset:0 auto 0 -6%;width:112%;height:100%;max-width:none;object-fit:fill;filter:saturate(.73) brightness(.86);z-index:-2;pointer-events:none}
 .bookshelf-room::after{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(#120e09a6,transparent 19%,transparent 87%,#120e09a6);pointer-events:none}
 .bookshelf-room button,.bookshelf-room a,.bookshelf-room input{font:inherit;box-sizing:border-box;letter-spacing:0}

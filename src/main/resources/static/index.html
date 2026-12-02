@@ -22,18 +22,29 @@
   <link rel="stylesheet" href="/atelier/room-workspaces.css?v=2">
   <link rel="stylesheet" href="/atelier/task-interiors.css?v=3">
   <link rel="stylesheet" href="/atelier/document-desk.css?v=4">
-  <link rel="stylesheet" href="/atelier/resume-bookshelf.css?v=6">
+  <link rel="stylesheet" href="/atelier/resume-bookshelf.css?v=full-width-1">
   <link rel="stylesheet" href="/atelier/landing.css?v=11">
   <link rel="stylesheet" href="/atelier/garden-scene.css?v=1">
   <link rel="stylesheet" href="/atelier/future-city.css?v=4">
   <link rel="stylesheet" href="/atelier/job-observatory.css?v=8">
   <link rel="stylesheet" href="/atelier/cafe-seat.css?v=prep-scroll-2">
   <link rel="stylesheet" href="/atelier/growth-greenhouse.css?v=6">
-  <link rel="stylesheet" href="/atelier/project-workbench.css?v=2">
-  <link rel="stylesheet" href="/atelier/room-navigation.css?v=2">
+  <link rel="stylesheet" href="/atelier/project-workbench.css?v=dimension-contrast-1">
+  <link rel="stylesheet" href="/atelier/room-navigation.css?v=teal-quick-menu-1">
   <link rel="stylesheet" href="/atelier/scene-atmosphere.css?v=1">
+  <link rel="stylesheet" href="/atelier/scene-loader.css?v=2">
 </head>
 <body>
+  <dialog id="scene-loader" open aria-labelledby="scene-load-status" data-scene="landing">
+    <div class="scene-load-inner">
+      <div class="scene-load-emblem" aria-hidden="true"><i></i><i></i><i></i></div>
+      <strong>启程</strong>
+      <p id="scene-load-status" role="status">正在加载起始场景…</p>
+      <progress aria-label="场景图片加载进度" value="0" max="1"></progress>
+      <button type="button" class="button primary" hidden>重试加载</button>
+      <noscript><p>启程需要启用 JavaScript 才能连接项目服务。</p></noscript>
+    </div>
+  </dialog>
   <a class="skip" href="#content">跳到内容</a>
   <section class="auth-gate" id="auth-gate" data-open="false" hidden aria-label="启程">
     <div class="auth-landing">
@@ -42,8 +53,8 @@
       </header>
       <main class="landing-scroll">
         <div class="skyline-scroll"><section class="skyline-stage" aria-labelledby="landing-title">
-          <div class="skyline-view"><img class="skyline-photo" src="/atelier/visuals/cutora-towers-v2.png" alt="夕阳映照着金色玻璃高塔，深蓝天空从楼宇间展开"><div class="skyline-shade"></div><p class="skyline-word" aria-hidden="true">WAYFORWARD</p></div>
-          <div class="skyline-window" aria-hidden="true"><i></i><i></i></div><div class="skyline-floor" aria-hidden="true"><i></i><i></i><i></i></div><img class="skyline-person" src="/atelier/visuals/skyline-person.png" alt="背对镜头站在窗前，望向黄昏天际线的人物"><div class="skyline-room-title"><span>YOUR NEXT CHAPTER</span><h2>从这里，看见你的未来。</h2></div><div class="skyline-room-cards"><button type="button" data-auth-open="login" data-destination="#studio?work=1"><img src="/atelier/visuals/golden-studio.png" alt=""><span>01 / 简历工作室</span><strong>让你的经历被看见</strong><b>开始整理 ↗</b></button><button type="button" data-auth-open="login" data-destination="#growth"><img src="/atelier/visuals/golden-growth.png" alt=""><span>02 / 成长花园</span><strong>让每一次努力生长</strong><b>走进花园 ↗</b></button></div>
+          <div class="skyline-view"><img class="skyline-photo" fetchpriority="high" src="/atelier/visuals/cutora-towers-v2.webp" alt="夕阳映照着金色玻璃高塔，深蓝天空从楼宇间展开"><div class="skyline-shade"></div><p class="skyline-word" aria-hidden="true">WAYFORWARD</p></div>
+          <div class="skyline-window" aria-hidden="true"><i></i><i></i></div><div class="skyline-floor" aria-hidden="true"><i></i><i></i><i></i></div><img class="skyline-person" src="/atelier/visuals/skyline-person.webp" alt="背对镜头站在窗前，望向黄昏天际线的人物"><div class="skyline-room-title"><span>YOUR NEXT CHAPTER</span><h2>从这里，看见你的未来。</h2></div><div class="skyline-room-cards"><button type="button" data-auth-open="login" data-destination="#studio?work=1"><img src="/atelier/visuals/golden-studio-thumb.webp" alt=""><span>01 / 简历工作室</span><strong>让你的经历被看见</strong><b>开始整理 ↗</b></button><button type="button" data-auth-open="login" data-destination="#growth"><img src="/atelier/visuals/golden-growth-thumb.webp" alt=""><span>02 / 成长花园</span><strong>让每一次努力生长</strong><b>走进花园 ↗</b></button></div>
           <div class="landing-intro"><p class="landing-eyebrow">你的下一站，从这里启程</p><h1 id="landing-title">让每一份努力，<br>抵达更远的地方。</h1><p>整理经历，发现机会，练习表达。<br>把今天的准备，变成明天的底气。</p><button class="landing-primary" type="button" data-auth-open="register">开始我的求职旅程 <span>↗</span></button></div>
           <div class="landing-caption"><span>从校园，走向更大的世界。</span><span>简历 · 岗位 · 面试 · 成长</span></div>
         </section>
@@ -52,7 +63,7 @@
     </div>
     <dialog class="auth-card" aria-labelledby="auth-title" tabindex="-1">
       <aside class="auth-scene" aria-label="开启下一段旅程">
-        <div class="auth-tower-art" aria-hidden="true"><img src="/atelier/visuals/cutora-towers-v2.png" alt=""><div class="auth-tower-light"></div></div>
+        <div class="auth-tower-art" aria-hidden="true"><img src="/atelier/visuals/cutora-towers-v2.webp" alt=""><div class="auth-tower-light"></div></div>
         <div class="auth-scene-brand"><span class="auth-monogram" aria-hidden="true">W</span>启程</div>
         <button class="auth-back" type="button" data-auth-close><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 10H5m5-5-5 5 5 5"/></svg>返回开始页</button>
         <div class="auth-scene-copy"><div class="auth-slide-copy"><p>让努力被看见，<br>让未来更近一步。</p><span>整理经历、探索机会、练习表达。<br>从今天的准备，走向下一段旅程。</span></div><div class="auth-slide-dots" role="group" aria-label="切换旅程介绍"><button type="button" aria-label="准备你的下一步" aria-pressed="true" data-auth-slide="0"></button><button type="button" aria-label="整理你的经历" aria-pressed="false" data-auth-slide="1"></button><button type="button" aria-label="练习你的表达" aria-pressed="false" data-auth-slide="2"></button></div></div>
@@ -133,8 +144,7 @@
       </div>
     </form>
   </dialog>
-  <noscript>启程需要启用 JavaScript 才能连接项目服务。</noscript>
   <script defer src="/atelier/vendor/gsap-3.13.0.min.js"></script>
-  <script type="module" src="/atelier/main.js?v=dialogue-3"></script>
+  <script type="module" src="/atelier/main.js?v=type-reply-1"></script>
 </body>
 </html>
