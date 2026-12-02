@@ -6,6 +6,7 @@ import com.careernav.domain.JobImport;
 import com.careernav.entity.JobEntity;
 import com.careernav.repository.JobRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
@@ -23,6 +24,7 @@ public class JobService {
     private static final Pattern EXPERIENCE_ABOVE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*年(?:以上|及以上)");
     private static final Pattern EXPERIENCE_BELOW = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*年以内");
     private static final Pattern PERIOD_DATE = Pattern.compile("((?:19|20)\\d{2})(?:[./年-](\\d{1,2}))?");
+    private static final Pattern SALARY_NUMBER = Pattern.compile("(\\d+(?:\\.\\d+)?)");
 
     private final JobRepository repository;
     private final JsonCodec jsonCodec;
@@ -77,6 +79,11 @@ public class JobService {
     private record EvidenceMatch(double factor, String detail) {}
     private record ExperienceRequirement(double min, double max, boolean unlimited) {}
     private record Dimension(String key, String label, double weight, double factor, String detail) {}
+    private record MatchContext(Set<String> skills, Map<String, InterviewSkillEvidence> interviewSkills,
+                                Set<String> roles, double years, EvidenceMatch evidence) {}
+    private record ScoredJob(JobEntity job, int score, double raw, MatchWeights weights, SkillMatch skill,
+                             RoleMatch role, ExperienceMatch experience, EducationMatch education,
+                             CityMatch city, EvidenceMatch evidence, List<String> caps) {}
 
     @Transactional(readOnly = true)
     public List<JobView> list(String keyword, String city) {
@@ -123,62 +130,71 @@ public class JobService {
                                 int page, int size, JobFilter filter) {
         String targetCity = safe(city);
         if (targetCity.isBlank()) throw new BusinessException("请选择要查看的城市");
+        return recommendationPage(resume, targetCity, keyword, sort, page, size, List.of(), filter);
+    }
+
+    @Transactional(readOnly = true)
+    public CityJobPage recommendationPage(ResumeView resume, String city, String keyword, String sort,
+                                           int page, int size, Collection<String> excludedCities, JobFilter filter) {
+        String targetCity = safe(city);
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 200));
-        JobFilter safeFilter = filter == null ? JobFilter.empty() : filter;
-        List<JobEntity> candidates = repository.findRecommendationCandidates(targetCity).stream()
-                .filter(this::isVisible)
-                .filter(job -> matchesKeyword(job, keyword))
-                .filter(job -> matchesFilter(job, safeFilter))
-                .toList();
-        Set<String> owned = normalize(resume.skills());
-
+        List<JobEntity> candidates = recommendationCandidates(targetCity, keyword, excludedCities, filter);
+        int from = (int) Math.min(candidates.size(), (long) safePage * safeSize);
+        int to = Math.min(candidates.size(), from + safeSize);
         List<JobRecommendation> items;
-        long total;
-        if ("latest".equalsIgnoreCase(safe(sort))) {
-            List<JobEntity> sorted = new ArrayList<>(candidates);
-            sorted.sort(Comparator.comparing(this::latestJobTime,
-                    Comparator.nullsLast(Comparator.reverseOrder())));
-            total = sorted.size();
-            int from = Math.min(sorted.size(), safePage * safeSize);
-            int to = Math.min(sorted.size(), from + safeSize);
-            items = sorted.subList(from, to).stream()
-                    .map(job -> score(resume, job, owned, ahpWeightsForJob(job))).toList();
+        if (from == to) {
+            items = List.of();
+        } else if ("latest".equalsIgnoreCase(safe(sort))) {
+            MatchContext context = matchContext(resume, normalize(resume.skills()));
+            items = candidates.stream().sorted(latestFirst()).skip(from).limit(to - from)
+                    .map(job -> evaluate(resume, job, context, ahpWeightsForJob(job)))
+                    .map(this::recommendation).toList();
         } else {
-            List<JobRecommendation> scored = candidates.stream()
-                    .map(job -> score(resume, job, owned, ahpWeightsForJob(job)))
-                    .sorted(Comparator.comparingInt(JobRecommendation::matchScore).reversed())
-                    .toList();
-            total = scored.size();
-            int from = Math.min(scored.size(), safePage * safeSize);
-            int to = Math.min(scored.size(), from + safeSize);
-            items = scored.subList(from, to);
+            items = rank(resume, candidates, null, from, to);
         }
-        return new CityJobPage(targetCity, total, safePage, safeSize, items);
+        return new CityJobPage(targetCity, candidates.size(), safePage, safeSize, items);
     }
 
     /** 普通岗位浏览：无简历评分，返回全量 ACTIVE 查询结果的服务器分页。 */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public JobPage browse(String keyword, String city, String sort, int page, int size, JobFilter filter) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
         JobFilter safeFilter = filter == null ? JobFilter.empty() : filter;
         String targetCity = safe(city);
-        List<JobEntity> candidates = repository.findRecommendationCandidates(targetCity).stream()
-                .filter(this::isVisible)
-                .filter(job -> matchesKeyword(job, keyword))
-                .filter(job -> matchesFilter(job, safeFilter))
-                .sorted(Comparator.comparing(this::latestJobTime,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
-        int from = Math.min(candidates.size(), safePage * safeSize);
+        if (safeFilter.salaryMin() == null || safeFilter.salaryMin() <= 0) {
+            return browsePage(keyword, targetCity, safePage, safeSize, safeFilter);
+        }
+        List<JobEntity> candidates = recommendationCandidates(targetCity, keyword, List.of(), safeFilter);
+        int from = (int) Math.min(candidates.size(), (long) safePage * safeSize);
         int to = Math.min(candidates.size(), from + safeSize);
         return new JobPage(safe(keyword), targetCity, candidates.size(), safePage, safeSize,
-                candidates.subList(from, to).stream().map(this::toView).toList());
+                candidates.stream().sorted(latestFirst()).skip(from).limit(to - from).map(this::toView).toList());
     }
 
-    private boolean matchesKeyword(JobEntity job, String keyword) {
-        String key = safe(keyword).toLowerCase(Locale.ROOT);
+    private JobPage browsePage(String keyword, String city, int page, int size, JobFilter filter) {
+        String key = lower(keyword);
+        LocalDateTime now = LocalDateTime.now();
+        List<JobRepository.BrowseJobId> rows = browseIds(key, city, filter, now, (long) page * size, size);
+        if (rows.isEmpty()) {
+            var first = page == 0 ? rows : browseIds(key, city, filter, now, 0, 1);
+            return new JobPage(safe(keyword), city, first.isEmpty() ? 0 : first.getFirst().getTotal(), page, size, List.of());
+        }
+        List<Long> ids = rows.stream().map(JobRepository.BrowseJobId::getId).toList();
+        Map<Long, JobEntity> jobsById = repository.findAllById(ids).stream()
+                .collect(Collectors.toMap(JobEntity::getId, job -> job));
+        return new JobPage(safe(keyword), city, rows.getFirst().getTotal(), page, size,
+                ids.stream().map(jobsById::get).filter(Objects::nonNull).map(this::toView).toList());
+    }
+
+    private List<JobRepository.BrowseJobId> browseIds(String key, String city, JobFilter filter,
+                                                       LocalDateTime now, long offset, int size) {
+        return repository.browseActive(key, key.contains(" "), city, safe(filter.category()), lower(filter.education()),
+                lower(filter.experience()), lower(filter.industry()), now, offset, size);
+    }
+
+    private boolean matchesKeyword(JobEntity job, String key) {
         if (key.isBlank()) return true;
         String haystack = String.join(" ", safe(job.getTitle()), safe(job.getCompany()), safe(job.getCity()),
                 safe(job.getSearchText()), safe(job.getDescription()), safe(job.getJobDescription()),
@@ -186,10 +202,19 @@ public class JobService {
         return haystack.contains(key);
     }
 
+    private String lower(String value) {
+        return safe(value).toLowerCase(Locale.ROOT);
+    }
+
     private LocalDateTime latestJobTime(JobEntity job) {
         if (job.getLastSeenAt() != null) return job.getLastSeenAt();
         if (job.getCollectedAt() != null) return job.getCollectedAt();
         return job.getPublishedAt();
+    }
+
+    private Comparator<JobEntity> latestFirst() {
+        return Comparator.comparing(this::latestJobTime, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(JobEntity::getId, Comparator.nullsLast(Comparator.reverseOrder()));
     }
 
     @Transactional(readOnly = true)
@@ -213,25 +238,49 @@ public class JobService {
         return recommend(resume, city, limit, requestedWeights, excludedCities, JobFilter.empty());
     }
 
+    @Transactional(readOnly = true)
     public List<JobRecommendation> recommend(ResumeView resume, String city, int limit,
                                               MatchWeights requestedWeights, Collection<String> excludedCities,
                                               JobFilter filter) {
         MatchWeights fixedWeights = requestedWeights == null ? null : requestedWeights.sanitized();
         if (fixedWeights != null && fixedWeights.total() <= 0) fixedWeights = null;
-        Set<String> owned = normalize(resume.skills());
+        String targetCity = safe(city);
+        List<JobEntity> candidates = recommendationCandidates(targetCity, "", excludedCities, filter);
+        if (!targetCity.isBlank()) candidates = candidates.stream()
+                .filter(job -> matchesCity(job.getCity(), targetCity)).toList();
+        return rank(resume, candidates, fixedWeights, 0, Math.min(candidates.size(), Math.max(1, limit)));
+    }
+
+    private List<JobEntity> recommendationCandidates(String city, String keyword,
+                                                     Collection<String> excludedCities, JobFilter filter) {
         Set<String> excluded = normalizeCityFilters(excludedCities);
-        String targetCity = city == null ? "" : city.trim();
+        String key = lower(keyword);
         JobFilter safeFilter = filter == null ? JobFilter.empty() : filter;
-        MatchWeights finalWeights = fixedWeights;
-        return repository.findRecommendationCandidates(targetCity).stream()
+        return repository.findRecommendationCandidates(city).stream()
                 .filter(this::isVisible)
-                .filter(job -> targetCity.isBlank() || matchesCity(job.getCity(), targetCity))
                 .filter(job -> !isExcludedCity(job.getCity(), excluded))
+                .filter(job -> matchesKeyword(job, key))
                 .filter(job -> matchesFilter(job, safeFilter))
-                .map(job -> score(resume, job, owned, finalWeights == null ? ahpWeightsForJob(job) : finalWeights))
-                .sorted(Comparator.comparingInt(JobRecommendation::matchScore).reversed())
-                .limit(Math.max(1, limit))
                 .toList();
+    }
+
+    private List<JobRecommendation> rank(ResumeView resume, List<JobEntity> candidates,
+                                          MatchWeights fixedWeights, int from, int to) {
+        if (from == to) return List.of();
+        MatchContext context = matchContext(resume, normalize(resume.skills()));
+        Comparator<ScoredJob> bestFirst = Comparator.comparingInt(ScoredJob::score).reversed()
+                .thenComparing(Comparator.comparingDouble(ScoredJob::raw).reversed())
+                .thenComparing(ScoredJob::job, latestFirst());
+        PriorityQueue<ScoredJob> top = new PriorityQueue<>(to, bestFirst.reversed());
+        for (JobEntity job : candidates) {
+            ScoredJob result = evaluate(resume, job, context, fixedWeights == null ? ahpWeightsForJob(job) : fixedWeights);
+            if (top.size() < to) top.add(result);
+            else if (bestFirst.compare(result, top.element()) < 0) {
+                top.remove();
+                top.add(result);
+            }
+        }
+        return top.stream().sorted(bestFirst).skip(from).map(this::recommendation).toList();
     }
 
     private boolean matchesFilter(JobEntity job, JobFilter filter) {
@@ -253,7 +302,7 @@ public class JobService {
      */
     private Integer salaryLowerBound(String salary) {
         if (salary == null || salary.isBlank() || salary.contains("面议")) return null;
-        Matcher matcher = Pattern.compile("(\\d+(?:\\.\\d+)?)").matcher(salary);
+        Matcher matcher = SALARY_NUMBER.matcher(salary);
         if (!matcher.find()) return null;
         double value;
         try { value = Double.parseDouble(matcher.group(1)); } catch (NumberFormatException e) { return null; }
@@ -549,26 +598,33 @@ public class JobService {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    private MatchContext matchContext(ResumeView resume, Set<String> owned) {
+        Map<String, InterviewSkillEvidence> interview = new HashMap<>();
+        if (resume.interviewSkillEvidence() != null) {
+            for (InterviewSkillEvidence item : resume.interviewSkillEvidence()) {
+                if (item != null && item.skill() != null) interview.putIfAbsent(normalizeSkill(item.skill()), item);
+            }
+        }
+        Set<String> roles = detectRoleFamilies(resume.targetRole(), List.of());
+        if (roles.isEmpty()) roles = detectRoleFamilies("", resume.skills());
+        return new MatchContext(owned, interview, roles, estimateCandidateYears(resume), matchEvidence(resume));
+    }
+
     private JobRecommendation score(ResumeView resume, JobEntity job, Set<String> owned, MatchWeights weights) {
-        SkillMatch skill = matchSkills(job, owned, resume);
-        RoleMatch role = matchRole(resume, job);
-        ExperienceMatch experience = matchExperience(resume, job);
+        return recommendation(evaluate(resume, job, matchContext(resume, owned), weights));
+    }
+
+    private ScoredJob evaluate(ResumeView resume, JobEntity job, MatchContext context, MatchWeights weights) {
+        List<String> jobSkills = jsonCodec.readList(job.getSkillsJson(), String.class);
+        SkillMatch skill = matchSkills(jobSkills, context.skills(), context.interviewSkills());
+        RoleMatch role = matchRole(context.roles(), job.getTitle(), jobSkills);
+        ExperienceMatch experience = matchExperience(context.years(), job);
         EducationMatch education = matchEducation(resume, job);
         CityMatch city = matchCity(resume, job);
-        EvidenceMatch evidence = matchEvidence(resume);
-
-        List<Dimension> dimensions = List.of(
-                new Dimension("skills", "技能匹配", weights.skills(), skill.factor(), skillDetail(skill)),
-                new Dimension("role", "岗位方向", weights.role(), role.factor(), role.detail()),
-                new Dimension("experience", "工作经验", weights.experience(), experience.factor(), experience.detail()),
-                new Dimension("education", "学历背景", weights.education(), education.factor(), education.detail()),
-                new Dimension("city", "城市偏好", weights.city(), city.factor(), city.detail()),
-                new Dimension("evidence", "项目证据", weights.evidence(), evidence.factor(), evidence.detail())
-        ).stream().filter(item -> item.weight() > 0).toList();
-
-        int totalWeight = dimensions.stream().mapToInt(item -> (int) Math.round(item.weight())).sum();
-        double raw = dimensions.stream().mapToDouble(item -> item.weight() * item.factor()).sum() / totalWeight * 100.0;
-        int score = (int) Math.round(raw);
+        EvidenceMatch evidence = context.evidence();
+        double raw = (weights.skills() * skill.factor() + weights.role() * role.factor()
+                + weights.experience() * experience.factor() + weights.education() * education.factor()
+                + weights.city() * city.factor() + weights.evidence() * evidence.factor()) / weights.total() * 100;
         int hardCap = 100;
         List<String> capReasons = new ArrayList<>();
 
@@ -597,9 +653,28 @@ public class JobService {
             capReasons.add("城市与期望城市不匹配");
         }
         if (capReasons.size() >= 2) hardCap = Math.min(hardCap, 40);
-        score = Math.max(0, Math.min(100, Math.min(score, hardCap)));
+        int score = (int) Math.round(Math.max(0, Math.min(raw, hardCap)));
+        return new ScoredJob(job, score, raw, weights, skill, role, experience, education, city, evidence, capReasons);
+    }
 
-        List<MatchScoreComponent> breakdown = dimensions.stream().map(item -> new MatchScoreComponent(
+    private JobRecommendation recommendation(ScoredJob result) {
+        var skill = result.skill();
+        var weights = result.weights();
+        var role = result.role();
+        var experience = result.experience();
+        var education = result.education();
+        var city = result.city();
+        var evidence = result.evidence();
+        int score = result.score();
+        int totalWeight = weights.total();
+        List<MatchScoreComponent> breakdown = List.of(
+                new Dimension("skills", "技能匹配", weights.skills(), skill.factor(), skillDetail(skill)),
+                new Dimension("role", "岗位方向", weights.role(), role.factor(), role.detail()),
+                new Dimension("experience", "工作经验", weights.experience(), experience.factor(), experience.detail()),
+                new Dimension("education", "学历背景", weights.education(), education.factor(), education.detail()),
+                new Dimension("city", "城市偏好", weights.city(), city.factor(), city.detail()),
+                new Dimension("evidence", "项目证据", weights.evidence(), evidence.factor(), evidence.detail())
+        ).stream().filter(item -> item.weight() > 0).map(item -> new MatchScoreComponent(
                 item.key(), item.label(), item.weight(), round(item.factor()),
                 (int) Math.round(100.0 * item.weight() * item.factor() / totalWeight), item.detail()
         )).toList();
@@ -615,43 +690,30 @@ public class JobService {
         if (weights.education() > 0 && education.factor() < 0.999) reasons.add(education.detail());
         if (weights.city() > 0) reasons.add(city.detail());
         if (weights.evidence() > 0 && evidence.factor() > 0) reasons.add(evidence.detail());
-        if (!capReasons.isEmpty()) reasons.add("分数上限：" + String.join("；", capReasons));
+        if (!result.caps().isEmpty()) reasons.add("分数上限：" + String.join("；", result.caps()));
 
         String level = score >= 85 ? "高度匹配" : score >= 70 ? "较为匹配" : score >= 55 ? "可以尝试" : "不建议优先";
-        return new JobRecommendation(toView(job), score, level, skill.matched(), skill.missing(), reasons, breakdown);
+        return new JobRecommendation(toView(result.job()), score, level, skill.matched(), skill.missing(), reasons, breakdown);
     }
-    private SkillMatch matchSkills(JobEntity job, Set<String> owned, ResumeView resume) {
-        List<String> rawSkills = jsonCodec.readList(job.getSkillsJson(), String.class);
+    private SkillMatch matchSkills(List<String> rawSkills, Set<String> owned,
+                                   Map<String, InterviewSkillEvidence> verifiedByInterview) {
         LinkedHashMap<String, String> required = new LinkedHashMap<>();
         for (String value : rawSkills) {
             String key = normalizeSkill(value);
             if (!key.isBlank()) required.putIfAbsent(key, value.trim());
         }
-        Map<String, InterviewSkillEvidence> verifiedByInterview = new LinkedHashMap<>();
-        if (resume.interviewSkillEvidence() != null) {
-            for (InterviewSkillEvidence item : resume.interviewSkillEvidence()) {
-                if (item != null && item.skill() != null) {
-                    verifiedByInterview.putIfAbsent(normalizeSkill(item.skill()), item);
-                }
-            }
-        }
-
         List<String> matched = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         List<String> verificationNotes = new ArrayList<>();
-        double matchedWeight = 0;
-        double totalWeight = 0;
-        int index = 0;
+        int credits = 0;
         for (Map.Entry<String, String> item : required.entrySet()) {
-            double importance = index < 3 ? 1.2 : 1.0;
-            totalWeight += importance;
             boolean declared = owned.contains(item.getKey());
             InterviewSkillEvidence evidence = verifiedByInterview.get(item.getKey());
-            double credit;
+            int credit;
             if (declared) {
                 // 岗位推荐阶段以简历技能清单是否命中岗位要求为准。
                 // 面试结果留到最终诊断中解释能力深度，不反向否定技能命中。
-                credit = 1.0;
+                credit = 100;
                 if (evidence != null) {
                     verificationNotes.add(item.getValue() + "简历技能命中；面试评分" + evidence.score()
                             + "分（" + safe(evidence.level()) + "），仅用于后续诊断");
@@ -659,17 +721,17 @@ public class JobService {
                     verificationNotes.add(item.getValue() + "简历技能命中，尚无面试证据");
                 }
             } else if (evidence != null && evidence.verified() && evidence.score() >= 60) {
-                credit = 0.65;
+                credit = 65;
                 verificationNotes.add(item.getValue() + "由已验证的面试证据补充");
             } else {
-                credit = 0.0;
+                credit = 0;
             }
-            matchedWeight += importance * credit;
-            if (credit >= 0.60) matched.add(item.getValue()); else missing.add(item.getValue());
-            index++;
+            credits += credit;
+            if (credit >= 60) matched.add(item.getValue()); else missing.add(item.getValue());
         }
         if (required.isEmpty()) return new SkillMatch(matched, missing, 0, 0.4, 0, false, List.of());
-        double coverage = totalWeight == 0 ? 0 : matchedWeight / totalWeight;
+        // The source data does not define the order of the skill tags as a priority.
+        double coverage = credits / (100.0 * required.size());
         // 岗位技能匹配只看简历技能清单对岗位要求的覆盖率，面试评分不在这里做二次折减。
         return new SkillMatch(matched, missing, coverage, clamp01(coverage), required.size(),
                 false, List.copyOf(verificationNotes));
@@ -686,14 +748,10 @@ public class JobService {
         return 0.0;
     }
 
-    private RoleMatch matchRole(ResumeView resume, JobEntity job) {
-        Set<String> targetFamilies = detectRoleFamilies(safe(resume.targetRole()), List.of());
-        if (targetFamilies.isEmpty()) targetFamilies = detectRoleFamilies("", resume.skills());
+    private RoleMatch matchRole(Set<String> targetFamilies, String title, List<String> jobSkills) {
         if (targetFamilies.isEmpty()) return new RoleMatch(0.4, "目标岗位信息不足，方向按中性值估算");
 
-        List<String> jobSkills = jsonCodec.readList(job.getSkillsJson(), String.class);
-        Set<String> titleFamilies = detectRoleFamilies(job.getTitle(), List.of());
-        Set<String> skillFamilies = detectRoleFamilies("", jobSkills);
+        Set<String> titleFamilies = detectRoleFamilies(title, List.of());
 
         // 岗位标题代表主方向，技能只作为辅助证据，避免“Android 岗位因为要求 Java 被识别成 Java 后端”。
         if (!titleFamilies.isEmpty()) {
@@ -704,13 +762,12 @@ public class JobService {
             }
             double adjacent = adjacentRoleFactor(targetFamilies, titleFamilies);
             if (adjacent > 0) return new RoleMatch(adjacent, "岗位主方向与目标方向相邻，可迁移");
-            boolean skillOverlap = targetFamilies.stream().anyMatch(skillFamilies::contains);
+            boolean skillOverlap = targetFamilies.stream().anyMatch(detectRoleFamilies("", jobSkills)::contains);
             if (skillOverlap) return new RoleMatch(0.20, "岗位主方向不同，仅部分技能标签重叠");
             return new RoleMatch(0, "岗位主方向与目标岗位差异较大");
         }
 
-        Set<String> jobFamilies = new LinkedHashSet<>(titleFamilies);
-        jobFamilies.addAll(skillFamilies);
+        Set<String> jobFamilies = detectRoleFamilies("", jobSkills);
         if (jobFamilies.isEmpty()) return new RoleMatch(0.5, "岗位方向标签不足，方向按中性值估算");
         boolean intersects = targetFamilies.stream().anyMatch(jobFamilies::contains);
         if (intersects) {
@@ -722,8 +779,7 @@ public class JobService {
         return new RoleMatch(0, "岗位方向与目标岗位差异较大");
     }
 
-    private ExperienceMatch matchExperience(ResumeView resume, JobEntity job) {
-        double candidateYears = estimateCandidateYears(resume);
+    private ExperienceMatch matchExperience(double candidateYears, JobEntity job) {
         ExperienceRequirement requirement = resolveExperienceRequirement(job);
         if (requirement.unlimited()) return new ExperienceMatch(1.0, "岗位经验要求不限", false);
         if (candidateYears + 0.01 >= requirement.min()) {
@@ -806,12 +862,11 @@ public class JobService {
     private Set<String> detectRoleFamilies(String text, List<String> skills) {
         String value = (safe(text) + " " + (skills == null ? "" : String.join(" ", skills))).toLowerCase(Locale.ROOT);
         Set<String> families = new LinkedHashSet<>();
-        addFamily(families, value, "backend", "后端", "服务端", "java", "spring", "mybatis", "微服务", "backend", "golang", "c++");
-        addFamily(families, value, "frontend", "前端", "web前端", "vue", "react", "javascript", "typescript", "html", "css");
+        addFamily(families, value, "backend", "后端", "服务端", "java", "java8", "java17", "java21", "spring", "springboot", "springcloud", "mybatis", "微服务", "backend", "golang", "c++");
+        addFamily(families, value, "frontend", "前端", "web前端", "vue", "vue3", "vuejs", "react", "reactjs", "javascript", "typescript", "html", "html5", "css", "css3");
         addFamily(families, value, "fullstack", "全栈", "full stack", "fullstack");
         addFamily(families, value, "data", "数据分析", "数据开发", "数据工程", "大数据", "etl", "spark", "hadoop", "tableau", "power bi", "bi工程师");
-        addFamily(families, value, "ai", "人工智能", "机器学习", "深度学习", "算法", "大模型", "自然语言", "计算机视觉", "nlp", "llm", "pytorch", "tensorflow");
-        if (containsWord(value, "ai") || containsWord(value, "cv")) families.add("ai");
+        addFamily(families, value, "ai", "人工智能", "机器学习", "深度学习", "算法", "大模型", "自然语言", "计算机视觉", "nlp", "llm", "pytorch", "tensorflow", "ai", "cv");
         addFamily(families, value, "devops", "运维", "sre", "devops", "kubernetes", "k8s", "docker", "linux", "云原生", "系统运维");
         addFamily(families, value, "test", "测试", "qa", "质量保障", "自动化测试");
         addFamily(families, value, "security", "安全工程师", "渗透测试", "信息安全", "网络安全", "secops");
@@ -824,11 +879,25 @@ public class JobService {
 
     private void addFamily(Set<String> families, String value, String family, String... terms) {
         for (String term : terms) {
-            if (value.contains(term)) {
+            if (matchesRoleTerm(value, term)) {
                 families.add(family);
                 return;
             }
         }
+    }
+
+    private boolean matchesRoleTerm(String value, String term) {
+        if (!asciiWordChar(term.charAt(0))) return value.contains(term);
+        for (int start = value.indexOf(term); start >= 0; start = value.indexOf(term, start + 1)) {
+            int end = start + term.length();
+            if ((start == 0 || !asciiWordChar(value.charAt(start - 1)))
+                    && (end == value.length() || !asciiWordChar(value.charAt(end)))) return true;
+        }
+        return false;
+    }
+
+    private boolean asciiWordChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 
     private double adjacentRoleFactor(Set<String> left, Set<String> right) {
@@ -955,10 +1024,6 @@ public class JobService {
 
     private String joinPreview(List<String> values, int limit) {
         return String.join("、", values.subList(0, Math.min(limit, values.size())));
-    }
-
-    private boolean containsWord(String value, String word) {
-        return Pattern.compile("(?<![a-z0-9])" + Pattern.quote(word) + "(?![a-z0-9])").matcher(value).find();
     }
 
     private boolean containsAny(String value, String... terms) {

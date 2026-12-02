@@ -12,11 +12,13 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class JobServiceSkillVerificationTest {
     @Test
@@ -64,9 +66,44 @@ class JobServiceSkillVerificationTest {
         assertTrue(result.finalScore() > 50);
     }
 
+    @Test
+    void jobSkillCoverageIsIndependentOfTagOrder() {
+        ResumeView resume = resume(new InterviewSkillEvidence("Git", 80, "高级", 1.0, true,
+                "INTERVIEW", List.of(), LocalDateTime.now()));
+        JobEntity job = javaJob();
+        JobService service = service(job);
+        job.setSkillsJson("[\"Java\",\"Git\",\"Redis\",\"Linux\",\"MySQL\"]");
+        var first = service.evaluate(resume, job.getId());
+        job.setSkillsJson("[\"Redis\",\"Linux\",\"MySQL\",\"Git\",\"Java\"]");
+        var second = service.evaluate(resume, job.getId());
+
+        assertEquals(first.matchScore(), second.matchScore());
+        assertEquals(first.scoreBreakdown().getFirst().factor(), second.scoreBreakdown().getFirst().factor());
+    }
+
+    @Test
+    void javascriptTitleDoesNotMatchJavaBackendRole() {
+        ResumeView resume = resume(new InterviewSkillEvidence("Java", 75, "中级", 1.0, true,
+                "INTERVIEW", List.of(), LocalDateTime.now()));
+        JobEntity job = javaJob();
+        job.setTitle("JavaScript工程师");
+        job.setSkillsJson("[\"JavaScript\"]");
+        var result = service(job).evaluate(resume, job.getId());
+
+        var role = result.scoreBreakdown().stream().filter(item -> item.key().equals("role")).findFirst().orElseThrow();
+        assertTrue(role.factor() < 0.25);
+    }
+
     private JobService service() {
         return new JobService(mock(JobRepository.class), new JsonCodec(new ObjectMapper()),
                 mock(LangGraphMatchClient.class), mock(AgentMatchCacheService.class), new AhpWeightService());
+    }
+
+    private JobService service(JobEntity job) {
+        JobRepository repository = mock(JobRepository.class);
+        when(repository.findById(job.getId())).thenReturn(Optional.of(job));
+        return new JobService(repository, new JsonCodec(new ObjectMapper()), mock(LangGraphMatchClient.class),
+                mock(AgentMatchCacheService.class), new AhpWeightService());
     }
 
     private JobEntity javaJob() {

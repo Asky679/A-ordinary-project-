@@ -3,12 +3,14 @@ import { $, $$, esc, chips, options, link, empty, error, showDialog, external, t
 import { getJobSector } from './job-sectors.js';
 import { postingPath, starTexture } from './job-sky-layout.js';
 import { careerMap } from './career-map.js';
-import { jobDeck, isSample } from './job-deck.js?v=live-data-1';
+import { jobDeck, isSample } from './job-deck.js?v=page-deal-1';
 import { holoSelect } from './holo-select.js?v=2';
 import { filterDemo } from './auth.js';
 import { playHarborSequence } from './harbor-motion.js';
 import { scanJob } from './interior-motion.js?v=task-interiors-3';
 import { activeResumeId, bindResumeChoice } from './resume-choice.js';
+
+const PAGE_SIZE=24;
 
 export function jobs(root, signal, query){
   if (query.has('posting')) return jobPosting(root,signal,query);
@@ -44,9 +46,9 @@ export function jobs(root, signal, query){
         </div>
         <label>岗位分类<input name="category"></label>
         <label>行业<input name="industry"></label>
-        <label>城市结果排序<select name="sort"><option value="latest">最新发布</option><option value="match">匹配优先</option></select></label>
-        <label>检索方式<select name="mode"><option value="">关键词</option><option value="hybrid">混合检索</option></select></label>
-        <label>数据年份（混合检索）<input name="year" type="number" min="2000" max="2100"></label>
+        <label data-match-sort>匹配结果排序<select name="sort"><option value="match">匹配优先</option><option value="latest">最新发布</option></select></label>
+        <label data-browse-mode>检索方式<select name="mode"><option value="">关键词</option><option value="hybrid">混合检索</option></select></label>
+        <label data-browse-mode>数据年份（混合检索）<input name="year" type="number" min="2000" max="2100"></label>
         <label>排除城市（简历匹配）<input name="excludedCities" placeholder="使用逗号分隔"></label>
       </div></details>
     </form>
@@ -74,6 +76,10 @@ export function jobs(root, signal, query){
     $$('[data-search-mode]',form).forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.searchMode===searchMode)));
     form.elements.keyword.disabled = searchMode !== 'browse';
     form.elements.resumeId.disabled = searchMode !== 'match';
+    $('[data-match-sort]',form).hidden = searchMode !== 'match';
+    form.elements.mode.disabled = searchMode === 'match';
+    form.elements.year.disabled = searchMode === 'match';
+    $$('[data-browse-mode]',form).forEach(label=>label.hidden=searchMode==='match');
     searchButton.textContent = searchMode === 'match' ? '开始智能匹配' : '搜索岗位';
     const agentAction = $('#job-agent',root);
     if(agentAction) agentAction.hidden = searchMode !== 'match';
@@ -90,13 +96,17 @@ export function jobs(root, signal, query){
   const filterNames=['city','resumeId','education','experience','salaryMin','excludedCities','category','industry','sort','mode','year'];
   let current;
   let resultList=[];
-  let lastQuery;
+  let lastQuery,pageRequest;
   form.elements.keyword.value = query.get('q') ?? (careerRole ? '' : role?.keyword ?? '');
   searchButton.disabled = refresh.disabled = true;
   output.innerHTML = '<div class="job-result-tools"></div><div class="job-deck-mount"></div>';
   const resultTools=$('.job-result-tools',output);
   const deck=jobDeck($('.job-deck-mount',output),signal,(item,detailSignal,target,similar)=>jobDetail({...item,resumeId:lastQuery?.resumeId},detailSignal,target,similar));
   const consoleDialog=$('.job-search-console',root),scene=$('.job-observatory',root),stopButton=$('.deck-stop',root);
+  document.addEventListener('pointerdown',event=>{
+    const choice=$('.job-page-choice[open]',resultTools);
+    if(choice&&!choice.contains(event.target))choice.open=false;
+  },{signal});
   function openConsole(mode){
     if(mode&&mode!==searchMode){current?.abort();deck.idle();resultTools.innerHTML='';careerRole='';careerRoleName='';setSearchMode(mode);}
     $('.console-status',root).textContent='';consoleDialog.showModal();
@@ -124,60 +134,68 @@ export function jobs(root, signal, query){
   signal.addEventListener('abort',()=>{document.querySelector('.bar').inert=false;if(careerDialog.open)careerDialog.close();if(consoleDialog.open)consoleDialog.close();},{once:true});
   signal.addEventListener('abort',()=>current?.abort(),{once:true});
 
-  async function run(page=0, keepQuery=false){
+  function keepSearchPage(search,page){
+    const active = new URLSearchParams(location.hash.split('?')[1]);
+    active.set('work','1');
+    if (search.searchMode === 'browse') active.set('search','browse');
+    else active.delete('search');
+    if (search.careerRole) {
+      active.set('careerRole',search.careerRole);
+      active.delete('q');
+    } else {
+      active.delete('careerRole');
+      active.set('q',search.keyword??'');
+    }
+    for (const name of filterNames) {
+      if (search[name]) active.set(name,search[name]);
+      else active.delete(name);
+    }
+    if (page) active.set('page',String(page));
+    else active.delete('page');
+    history.replaceState(history.state,'','#jobs?'+active);
+  }
+
+  async function run(page=0, keepQuery=false, {pageTurn=0, playEntrance=!pageTurn}={}){
+    const paginate=pageTurn!==0;
+    const search=paginate?{...lastQuery}:{...Object.fromEntries(new FormData(form)),searchMode,careerRole,careerRoleName};
+    const {keyword='',city='',resumeId='',mode,year,searchMode:modeForSearch,careerRole:roleForSearch,
+      careerRoleName:roleName,...filters}=search;
+    if(modeForSearch==='match'&&!resumeId){$('.console-status',root).textContent='先保存或选择一份简历，再开始匹配。';if(!consoleDialog.open)consoleDialog.showModal();form.elements.resumeId.focus();return;}
     current?.abort();
     const controller = new AbortController();
     current = controller;
-    let { keyword, city, resumeId, mode, year, ...filters } = Object.fromEntries(new FormData(form));
-    keyword = keyword || ''; city = city || ''; resumeId = resumeId || '';
-    if(searchMode==='match'&&!resumeId){$('.console-status',root).textContent='先保存或选择一份简历，再开始匹配。';if(!consoleDialog.open)consoleDialog.showModal();form.elements.resumeId.focus();return;}
     if(consoleDialog.open)consoleDialog.close();
-    lastQuery={keyword,city,resumeId,mode,year,...filters};
-    if (keepQuery) {
+    if (keepQuery&&!paginate) {
       try { localStorage.setItem('careernav-excluded-cities',JSON.stringify(filters.excludedCities.split(/[,，]/).map(city=>city.trim()).filter(Boolean))); } catch {}
-    }
-    if (keepQuery) {
-      const active = new URLSearchParams(location.hash.split('?')[1]);
-      active.set('work','1');
-      if (searchMode === 'browse') active.set('search','browse');
-      else active.delete('search');
-      if (careerRole) {
-        active.set('careerRole',careerRole);
-        active.delete('q');
-      } else {
-        active.delete('careerRole');
-        active.set('q',keyword);
-      }
-      for (const name of filterNames) {
-        if (lastQuery[name]) active.set(name,lastQuery[name]);
-        else active.delete(name);
-      }
-      if (page) active.set('page',String(page));
-      else active.delete('page');
-      history.replaceState(history.state,'','#jobs?'+active);
+      keepSearchPage(search,page);
     }
     const status = $('#job-search-status',root);
+    const pageStatus=$('.job-page-status',resultTools);
     status.hidden = true;
-    resultTools.innerHTML='';deck.loading(searchMode);
+    if(paginate){
+      pageRequest=controller;
+      pageStatus.textContent=`正在读取第 ${page+1} 页…`;
+    }else{
+      pageRequest=null;
+      resultTools.innerHTML='';
+      if(playEntrance)deck.loading(modeForSearch);
+      else{status.textContent=`正在读取第 ${page+1} 页…`;status.hidden=false;}
+    }
     try {
       let matches;
       let total;
-      if(careerRole) {
-        const data=await request('/career-map/roles/'+encodeURIComponent(careerRole)+'/jobs?'+params({city,page,size:24}),{signal:controller.signal});
+      if(roleForSearch) {
+        const data=await request('/career-map/roles/'+encodeURIComponent(roleForSearch)+'/jobs?'+params({city,page,size:PAGE_SIZE}),{signal:controller.signal});
         matches=(data.items || []).map(job=>({job}));
         total=data.total;
-        careerRoleName=data.roleName || careerRoleName;
-      } else if(city && resumeId && mode!=='hybrid') {
-        const data=await request('/jobs/city?'+params({keyword,city,resumeId,...filters,page,size:24}),{signal:controller.signal});
+        search.careerRoleName=data.roleName || roleName;
+      } else if(resumeId) {
+        const data=await request('/jobs/recommend/page?'+params({keyword,city,resumeId,...filters,page,size:PAGE_SIZE}),{signal:controller.signal});
         matches=data.items || [];
         total=data.total;
-      } else if(resumeId && mode!=='hybrid') {
-        matches=await request('/jobs/recommend?'+params({resumeId,limit:100,...filters}),{signal:controller.signal});
-        const query=keyword.trim().toLowerCase();
-        if(query) matches=matches.filter(({job})=>[job.title,job.company,job.description,...(job.skills||[])].some(value=>String(value||'').toLowerCase().includes(query)));
       } else if (mode !== 'hybrid') {
         const data=await request('/jobs/page?'+params({
-          keyword,city,sort:filters.sort,page,size:24,category:filters.category,
+          keyword,city,sort:filters.sort,page,size:PAGE_SIZE,category:filters.category,
           industry:filters.industry,education:filters.education,
           experience:filters.experience,salaryMin:filters.salaryMin
         }),{signal:controller.signal});
@@ -185,45 +203,81 @@ export function jobs(root, signal, query){
         total=data.total;
       } else {
         const keywordSearch = () => request('/jobs/page?'+params({
-          keyword,city,sort:filters.sort,page,size:24,category:filters.category,
+          keyword,city,sort:filters.sort,page,size:PAGE_SIZE,category:filters.category,
           industry:filters.industry,education:filters.education,
           experience:filters.experience,salaryMin:filters.salaryMin
         }),{signal:controller.signal});
         try {
           const rows=await request('/jobs/hybrid?'+params({query:keyword,city,year,limit:100}),{signal:controller.signal});
-          matches=rows.map(job=>({job}));
+          matches=rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(job=>({job}));
+          total=rows.length;
         } catch (cause) {
           if (controller.signal.aborted) throw cause;
           status.textContent = year ? '混合检索暂时不可用，无法按该年份筛选。' : '混合检索暂时不可用，已切换为全量关键词分页。';
           status.hidden = false;
-          if (year) { deck.fail(new Error('暂时无法按年份检索，请清除年份后再试。')); return; }
+          if (year) throw new Error('暂时无法按年份检索，请清除年份后再试。');
           const data=await keywordSearch();
           matches=(data.items || []).map(job=>({job}));
           total=data.total;
         }
       }
       if(controller.signal.aborted) return;
+      if(!playEntrance&&!paginate&&status.textContent.startsWith('正在读取第'))status.hidden=true;
+      if ((keepQuery&&paginate)||(!keepQuery&&modeForSearch==='match'&&query.get('q')==='undefined')) keepSearchPage(search,page);
+      const moveFocus=paginate&&resultTools.contains(document.activeElement);
+      lastQuery=search;
       resultList=matches;
-      render(total,page);
-    } catch(cause){ if(!controller.signal.aborted&&!signal.aborted) deck.fail(cause); }
+      render(total,page,{playEntrance,pageTurn});
+      if(moveFocus) $('.job-page-choice summary',resultTools)?.focus({preventScroll:true});
+    } catch(cause){
+      if(controller.signal.aborted||signal.aborted)return;
+      if(paginate)pageStatus.textContent=`第 ${page+1} 页读取失败，请重试。`;
+      else{if(!playEntrance&&status.textContent.startsWith('正在读取第'))status.hidden=true;deck.fail(cause);}
+    } finally {
+      if(pageRequest===controller)pageRequest=null;
+    }
   }
 
-  function render(total,page){
+  function render(total,page,{playEntrance=false,pageTurn=0}={}){
     const matched=resultList.some(item=>jobScore(item)!=null);
-    $('.deck-heading h2',output).textContent=careerRole?(careerRoleName||'这个方向')+'的岗位':'接收你的下一种可能';
-    resultTools.innerHTML=`${careerRole?'<button class="quiet" type="button" data-clear-career>清除职业方向 ×</button>':''}${matched?'<button class="quiet" type="button" id="rerank">Agent 细化分析 ↗</button>':''}${total>24?`<nav class="pager" aria-label="岗位翻页"><button type="button" data-page="${page-1}" ${page===0?'disabled':''}>上一页</button><span>第 ${page+1} 页</span><button type="button" data-page="${page+1}" ${(page+1)*24>=total?'disabled':''}>下一页</button></nav>`:''}`;
-    deck.show(resultList,{total,mode:searchMode});
+    const pages=Math.ceil(total/PAGE_SIZE);
+    $('.deck-heading h2',output).textContent=lastQuery.careerRole?(lastQuery.careerRoleName||'这个方向')+'的岗位':'接收你的下一种可能';
+    resultTools.innerHTML=`${lastQuery.careerRole?'<button class="quiet" type="button" data-clear-career>清除职业方向 ×</button>':''}${matched?'<button class="quiet" type="button" id="rerank">Agent 细化分析 ↗</button>':''}${pages>1?pageControls(page,pages):''}`;
+    deck.show(resultList,{total,mode:lastQuery.searchMode,playEntrance,pageTurn});
     $('[data-clear-career]',resultTools)?.addEventListener('click',()=>{careerRole='';careerRoleName='';run(0,true);});
-    $$('[data-page]',resultTools).forEach(button=>button.addEventListener('click',()=>run(Number(button.dataset.page),true)));
+    if(pages>1)bindPageControls(page,pages);
     const rerank=$('#rerank',resultTools);
     rerank?.addEventListener('click',task(rerank,async()=>{
+      if(pageRequest)return;
       const list=resultList;
       const response=await request('/jobs/recommend/agent',{method:'POST',data:{resumeId:Number(lastQuery.resumeId),jobIds:list.slice(0,12).map(item=>item.job.id)},signal});
-      if(resultList!==list||!rerank.isConnected)return;
+      if(pageRequest||resultList!==list||!rerank.isConnected)return;
       if(!response.available)throw new Error('Agent 当前不可用，仍可查看已有匹配分析。');
       const byId=new Map(response.items.map(item=>[item.jobId,item]));
-      resultList=list.map(item=>({...item,agent:byId.get(item.job.id)}));render(total,page);
+      resultList=list.map(item=>({...item,agent:byId.get(item.job.id)}));
+      if(lastQuery.sort!=='latest') resultList.sort((a,b)=>jobScore(b)-jobScore(a));
+      render(total,page);
     }));
+  }
+
+  function bindPageControls(page,pages){
+    const choice=$('.job-page-choice',resultTools),trigger=$('summary',choice);
+    const jump=$('form',choice),number=jump.elements.pageNumber;
+    const leaveChoice=()=>{choice.open=false;trigger.focus({preventScroll:true});};
+    const switchPage=value=>{
+      if(!Number.isSafeInteger(value)||value<0||value>=pages)return;
+      if(choice.open)leaveChoice();
+      if(value===page){
+        pageRequest?.abort();pageRequest=null;
+        $('.job-page-status',resultTools).textContent='';
+        return;
+      }
+      run(value,true,{pageTurn:Math.sign(value-page)});
+    };
+    choice.addEventListener('toggle',()=>{if(choice.open){number.value=page+1;number.focus({preventScroll:true});number.select();}});
+    choice.addEventListener('keydown',event=>{if(choice.open&&event.key==='Escape'){event.preventDefault();leaveChoice();}});
+    jump.addEventListener('submit',event=>{event.preventDefault();switchPage(number.valueAsNumber-1);});
+    $$('[data-page]',resultTools).forEach(button=>button.addEventListener('click',()=>switchPage(Number(button.dataset.page))));
   }
   const agentButton = $('#job-agent',root), agentResult = $('#job-agent-result',root);
   agentButton.addEventListener('click',task(agentButton,async()=>{
@@ -300,8 +354,33 @@ export function jobs(root, signal, query){
     bindResumeChoice(form.elements.resumeId,resumeItems,signal,{onChange:()=>{if(deck.element.dataset.state!=='idle')run(0,true);}});
     const page = Number(query.get('page'));
     searchButton.disabled = refresh.disabled = false;
-    if(query.has('q')||query.has('resumeId')||query.has('careerRole')||sector)run(Number.isSafeInteger(page)&&page>0?page:0);
+    if(query.has('q')||query.has('resumeId')||query.has('careerRole')||sector){
+      const initialPage=Number.isSafeInteger(page)&&page>0&&page<=2147483647?page:0;
+      run(initialPage,false,{playEntrance:initialPage===0});
+    }
   });
+}
+
+function pageControls(page,pages){
+  const nearbyStart=Math.max(1,Math.min(page-1,pages-4));
+  const nearby=Array.from({length:Math.min(5,pages)},(_,index)=>nearbyStart+index);
+  return `<nav class="pager job-pager" aria-label="岗位翻页">
+    <button type="button" data-page="${page-1}" ${page===0?'disabled':''}>上一页</button>
+    <details class="job-page-choice">
+      <summary aria-label="选择页码，当前第 ${page+1} 页，共 ${pages} 页">第 ${page+1} / ${pages} 页</summary>
+      <div class="job-page-panel">
+        <form aria-label="跳到指定页">
+          <label for="job-page-number">跳到第几页</label>
+          <input id="job-page-number" name="pageNumber" type="number" inputmode="numeric" min="1" max="${pages}" required value="${page+1}">
+          <button type="submit">跳转</button>
+        </form>
+        <div class="job-page-nearby">${nearby.map(n=>`<button type="button" data-page="${n-1}" aria-label="第 ${n} 页" ${n===page+1?'aria-current="page"':''}>${n}</button>`).join('')}</div>
+        <div class="job-page-ends"><button type="button" data-page="0" ${page===0?'disabled':''}>首页</button><button type="button" data-page="${pages-1}" ${page===pages-1?'disabled':''}>末页</button></div>
+      </div>
+    </details>
+    <button type="button" data-page="${page+1}" ${page+1>=pages?'disabled':''}>下一页</button>
+    <span class="job-page-status" role="status"></span>
+  </nav>`;
 }
 
 function jobScore(item) {

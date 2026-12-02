@@ -5,10 +5,48 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 public interface JobRepository extends JpaRepository<JobEntity, Long> {
+    String BROWSE_FILTERS = """
+            FROM jobs
+            WHERE status = 'ACTIVE' AND (valid_through IS NULL OR valid_through >= :now)
+              AND (:city = '' OR city ILIKE CONCAT('%', :city, '%'))
+              AND (:category = '' OR category = :category)
+              AND (:education = '' OR POSITION(:education IN LOWER(education)) > 0)
+              AND (:experience = '' OR POSITION(:experience IN LOWER(experience)) > 0)
+              AND (:industry = '' OR POSITION(:industry IN LOWER(industry)) > 0)
+              AND CASE WHEN :keyword = '' THEN TRUE
+                  WHEN :phrase THEN POSITION(:keyword IN LOWER(CONCAT_WS(' ',
+                      TRIM(COALESCE(title, '')), TRIM(COALESCE(company, '')), TRIM(COALESCE(city, '')),
+                      TRIM(COALESCE(search_text, '')), TRIM(COALESCE(description, '')),
+                      TRIM(COALESCE(job_description, '')), TRIM(COALESCE(job_requirements, ''))))) > 0
+                  ELSE POSITION(:keyword IN LOWER(title)) > 0
+                    OR POSITION(:keyword IN LOWER(company)) > 0
+                    OR POSITION(:keyword IN LOWER(city)) > 0
+                    OR POSITION(:keyword IN LOWER(search_text)) > 0
+                    OR POSITION(:keyword IN LOWER(description)) > 0
+                    OR POSITION(:keyword IN LOWER(job_description)) > 0
+                    OR POSITION(:keyword IN LOWER(job_requirements)) > 0
+                  END
+            """;
+
+    interface BrowseJobId {
+        Long getId();
+        long getTotal();
+    }
+
+    @Query(value = "SELECT id, COUNT(*) OVER () AS total " + BROWSE_FILTERS
+            + " ORDER BY COALESCE(last_seen_at, collected_at, published_at) DESC NULLS LAST, id DESC"
+            + " LIMIT :size OFFSET :offset", nativeQuery = true)
+    List<BrowseJobId> browseActive(@Param("keyword") String keyword, @Param("phrase") boolean phrase,
+                                    @Param("city") String city, @Param("category") String category,
+                                    @Param("education") String education, @Param("experience") String experience,
+                                    @Param("industry") String industry, @Param("now") LocalDateTime now,
+                                    @Param("offset") long offset, @Param("size") int size);
+
     Optional<JobEntity> findByExternalId(String externalId);
     List<JobEntity> findBySource(String source);
 

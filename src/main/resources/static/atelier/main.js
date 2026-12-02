@@ -3,7 +3,7 @@ import { cover, workHeader } from './spaces.js?v=city-flow-1';
 import { city } from './city.js?v=scene-arrival-1';
 import { showHarborView, stopHarborMotion } from './harbor-motion.js';
 import { studio } from './studio.js?v=scan-import-1';
-import { jobs } from './jobs.js?v=live-data-1';
+import { jobs } from './jobs.js?v=page-deal-1';
 import { interview, growth } from './practice.js?v=type-reply-1';
 import { project } from './project.js?v=source-preview-1';
 import { initAuth, currentUser } from './auth.js';

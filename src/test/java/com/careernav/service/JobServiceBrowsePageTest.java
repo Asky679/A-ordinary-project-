@@ -40,7 +40,8 @@ class JobServiceBrowsePageTest {
         }
         when(repository.findRecommendationCandidates("长沙")).thenReturn(jobs);
 
-        JobPage page = service.browse("", "长沙", "latest", 5, 24, JobService.JobFilter.empty());
+        JobPage page = service.browse("", "长沙", "latest", 5, 24,
+                new JobService.JobFilter("", "", "", 8, ""));
 
         assertEquals(130, page.total());
         assertEquals(5, page.page());

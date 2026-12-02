@@ -5,8 +5,10 @@ import { harborMotionEnabled } from './harbor-motion.js';
 const smooth=p=>p*p*p*(p*(p*6-15)+10);
 const clamp=v=>Math.max(0,Math.min(1,v));
 const cities=['上海','杭州','长沙','北京','广州','深圳'];
-const STEP=360/16,BROWSE_STEP=7,BROWSE_PERSPECTIVE=2400;
-const GAP=BROWSE_PERSPECTIVE*Math.tan(BROWSE_STEP*Math.PI/180);
+const SLOT_COUNT=16,STEP=360/SLOT_COUNT,BROWSE_STEP=7,BROWSE_PERSPECTIVE=2400;
+const ORBIT_GAP=BROWSE_PERSPECTIVE*Math.tan(BROWSE_STEP*Math.PI/180);
+const RAIL_GAP=294;
+const signalCards=[];
 export function isSample(job) {
   return Boolean(job.externalId?.startsWith('seed-') || job.source?.includes('示例'));
 }
@@ -29,49 +31,81 @@ export function jobDeck(root,signal,loadDetail) {
   const dialog=$('.job-card-dialog',root),layout=$('.job-focus-layout',root),cover=$('.job-focus-cover',root),inspector=$('.job-inspector',root);
   const flight=$('.job-card-flight',dialog),closeButton=$('.job-focus-close',dialog);
   const assembly=$('.orbit-assembly',root),assemblyNumber=$('strong',assembly);
-  let cards=[],entries=[],items=[],timeline,spin,settleTimer,active=0,generation=0,source,detailController,focusJob,dragStart,dragX=0,dragged=false,closed=false;
-  const state={angle:20,build:0,pitch:-24,roll:-22,radius:300,depth:0,perspective:1200,scale:.42,align:0,pan:0};
-  const gap=()=>state.perspective*Math.tan(BROWSE_STEP*Math.PI/180);
-  const initialRadius=()=>Math.min(340,view.clientWidth*.29,view.clientHeight*.42);
-  const camera=index=>{
-    const visible=Math.max(1,Math.floor((view.clientWidth-150)/GAP));
+  let cards=[],entries=[],items=[],timeline,spin,settleTimer,pageReveal,active=0,generation=0,source,detailController,focusJob,dragStart,dragX=0,dragged=false,closed=false;
+  const state={angle:20,build:0,pitch:-24,roll:-22,radius:300,depth:0,perspective:1200,scale:.42,align:0,flat:0,pan:0};
+  const moveWorld=gsap.quickSetter(world,'css');
+  let viewWidth=view.clientWidth,viewHeight=view.clientHeight,shownCount=-1,lastAlign,lastPerspective;
+  const initialRadius=()=>Math.min(340,viewWidth*.29,viewHeight*.42);
+  const orbitCamera=()=>{
+    const visible=Math.max(1,Math.floor((viewWidth-150)/ORBIT_GAP));
     if(items.length<=visible)return (items.length-1)/2;
     const half=Math.min(1.5,(visible-1)/2);
+    return Math.max(half,Math.min(items.length-1-half,active));
+  };
+  const railCamera=index=>{
+    const half=Math.min((items.length-1)/2,Math.max(0,Math.floor((viewWidth-264)/(2*RAIL_GAP))));
     return Math.max(half,Math.min(items.length-1-half,index));
   };
   function phase(name) {
     deck.dataset.state=name;
     deck.dispatchEvent(new CustomEvent('job-deck-state',{bubbles:true,detail:name}));
   }
-  function stop(){timeline?.kill();spin?.kill();settleTimer?.kill();timeline=spin=settleTimer=null;}
-  function place(){
-    view.style.perspective=state.perspective+'px';
-    gsap.set(world,{rotationX:state.pitch,rotationZ:state.roll,z:state.depth});
-    assemblyNumber.textContent=String(Math.min(16,Math.floor(state.build*16))).padStart(2,'0');
-    assembly.style.opacity=String(1-state.align);
+  function stop(){timeline?.kill();spin?.kill();settleTimer?.kill();pageReveal?.progress(1);timeline=spin=settleTimer=pageReveal=null;}
+  function placeRail(){
+    const center=railCamera(active);
     for(const entry of entries){
-      const {element,i,slot,decorative,order}=entry;
+      const x=(entry.i-center)*RAIL_GAP+state.pan;
+      const visible=Math.abs(x)<viewWidth/2+140;
+      if(visible) entry.move({x,y:0,z:0,rotationY:0,scale:1,opacity:1});
+      if(entry.visible!==visible){
+        entry.visible=visible;
+        entry.element.style.visibility=visible?'visible':'hidden';
+        entry.element.inert=!visible;
+      }
+    }
+  }
+  function dealPage(direction){
+    if(!direction||!harborMotionEnabled())return;
+    const faces=entries.filter(entry=>entry.visible).map(entry=>$('.job-card-front',entry.element));
+    pageReveal=gsap.fromTo(faces,{x:direction*44,y:5,rotation:direction*2,opacity:.38},{
+      x:0,y:0,rotation:0,opacity:1,duration:.20,ease:'power2.out',
+      stagger:{amount:.08,from:direction>0?'start':'end'},clearProps:'transform,opacity'
+    });
+  }
+  function place(){
+    if(deck.dataset.state==='ready'){placeRail();return;}
+    if(lastPerspective!==state.perspective){lastPerspective=state.perspective;view.style.perspective=state.perspective+'px';}
+    moveWorld({rotationX:state.pitch,rotationZ:state.roll,z:state.depth*(1-state.flat)});
+    const count=Math.min(SLOT_COUNT,Math.floor(state.build*SLOT_COUNT));
+    if(count!==shownCount){shownCount=count;assemblyNumber.textContent=String(count).padStart(2,'0');}
+    if(lastAlign!==state.align){
+      lastAlign=state.align;
+      assembly.style.opacity=String(1-state.align);
+      world.style.setProperty('--job-art-height',(148-62*state.align)+'px');
+      world.style.setProperty('--job-info-opacity',clamp((state.align-.48)/.52));
+    }
+    const center=orbitCamera(),railCenter=railCamera(active),pitchCos=Math.cos(state.pitch*Math.PI/180);
+    for(const entry of entries){
+      const {i,slot,decorative,order}=entry;
       const startAngle=slot*STEP;
-      const targetAngle=decorative?startAngle:180-(i-camera(active))*BROWSE_STEP;
-      const angle=startAngle+(targetAngle-startAngle)*state.align+state.angle-state.pan/gap()*BROWSE_STEP;
+      const targetAngle=decorative?startAngle:180-(i-center)*BROWSE_STEP;
+      const angle=startAngle+(targetAngle-startAngle)*state.align+state.angle;
       const rad=angle*Math.PI/180;
-      const born=deck.dataset.state==='gathering'?smooth(clamp(state.build*16-order)):1;
-      const nearby=decorative||state.align<.95?i<16:Math.abs(i-camera(active))<4.1;
-      const cameraDistance=state.perspective-state.depth-Math.cos(state.pitch*Math.PI/180)*Math.cos(rad)*state.radius;
+      const born=deck.dataset.state==='gathering'?smooth(clamp(state.build*SLOT_COUNT-order)):1;
+      const nearby=state.align<.95||Math.abs(i-center)<4.1;
+      const z=Math.cos(rad)*state.radius;
+      const cameraDistance=state.perspective-state.depth-pitchCos*z;
       // Fade before the near plane magnifies a passing card excessively.
       const nearClip=clamp((cameraDistance-state.perspective*(.12+.5*state.align))/(state.perspective*.18));
       const unreceived=1-clamp((state.align-.65)/.35);
       const opacity=born*nearClip*(decorative?unreceived:nearby?1:0);
-      gsap.set(element,{x:Math.sin(rad)*state.radius,y:0,z:Math.cos(rad)*state.radius,rotationY:angle+180,scale:state.scale*(.2+.8*born),opacity});
-      if(!decorative){
-        const height=148;
-        element.style.height=height+'px';element.style.marginTop=-height/2+'px';
-        $('.job-card-front>.job-city-art',element).style.height=(148-62*state.align)+'px';
-        $('.job-card-information',element).style.opacity=clamp((state.align-.48)/.52);
-        const available=deck.dataset.state==='ready'&&nearby;
-        element.inert=!available;element.style.pointerEvents=available?'auto':'none';
-        element.setAttribute('aria-hidden',String(!available));
-      }
+      const flat=state.flat;
+      if(flat&&decorative)continue;
+      const x=Math.sin(rad)*state.radius;
+      const railX=(i-railCenter)*RAIL_GAP;
+      const heading=flat?((angle%360+360)%360)-180:angle+180;
+      entry.move({x:x*(1-flat)+railX*flat,y:0,z:z*(1-flat),rotationY:heading*(1-flat),
+        scale:state.scale*(.2+.8*born),opacity:opacity*(1-flat)+(Math.abs(railX)<viewWidth/2+140?flat:0)});
     }
   }
   function label(){
@@ -83,32 +117,40 @@ export function jobDeck(root,signal,loadDetail) {
     if(deck.dataset.state!=='ready'||dialog.open||!items.length)return;
     
     const from=active;active=Math.max(0,Math.min(items.length-1,active+amount));
-    state.pan+=(camera(active)-camera(from))*gap();label();timeline?.kill();
+    state.pan+=(railCamera(active)-railCamera(from))*RAIL_GAP;label();timeline?.kill();
     if(harborMotionEnabled())timeline=gsap.to(state,{pan:0,duration:.62,ease:'power3.out',onUpdate:place});
     else{state.pan=0;place();}
     // Place once before focus so an off-screen card is no longer inert.
-    if(focus){place();cards[active]?.focus({preventScroll:true});}
+    if(focus){
+      place();
+      const card=cards[active];
+      if(card?.inert){state.pan=0;place();}
+      card?.focus({preventScroll:true});
+    }
   }
   function back(job,i){return `<span class="job-card-back" aria-hidden="true">${cityArtwork(job,i+200)}</span>`;}
   function placeholder(slot,order=slot){
-    const job={city:cities[((slot%6)+6)%6],id:slot,company:'signal'};
-    return `<div class="job-signal-card job-signal-placeholder" data-slot="${slot}" data-order="${order}" aria-hidden="true"><span class="job-card-front">${cityArtwork(job,slot+40)}</span>${back(job,slot)}</div>`;
+    if(!signalCards[slot]){
+      const job={city:cities[slot%cities.length],id:slot,company:'signal'};
+      signalCards[slot]=`<span class="job-card-front">${cityArtwork(job,slot+40)}</span>${back(job,slot)}`;
+    }
+    return `<div class="job-signal-card job-signal-placeholder" data-slot="${slot}" data-order="${order}" aria-hidden="true">${signalCards[slot]}</div>`;
   }
-  function card(item,i,slot){
+  function card(item,i,slot,withBack=false){
     const job=item.job,score=item.agent?.finalScore??item.matchScore;
-    return `<button type="button" class="job-signal-card job-option" data-job="${i}" data-slot="${slot}" aria-haspopup="dialog" aria-label="${esc(job.company||'招聘公司未公开')}，${esc(job.title)}，${esc(job.city||'地点待确认')}${isSample(job)?'，示例岗位':''}"><span class="job-card-front">${cityArtwork(job,i)}<span class="job-card-information"><span class="job-card-company">${esc(job.company||'公司未公开')}<i>${isSample(job)?'示例 · ':''}${esc(job.city||'地点待确认')}</i></span><strong>${esc(job.title)}</strong><span class="job-card-facts"><b>${esc(job.salary||'薪资面议')}</b><small>${score==null?esc(job.experience||'经验未注明'):`匹配 ${esc(score)} 分`}</small></span></span></span>${back(job,i)}</button>`;
+    return `<button type="button" class="job-signal-card job-option" data-job="${i}" data-slot="${slot}" inert aria-haspopup="dialog" aria-label="${esc(job.company||'招聘公司未公开')}，${esc(job.title)}，${esc(job.city||'地点待确认')}${isSample(job)?'，示例岗位':''}"><span class="job-card-front">${cityArtwork(job,i)}<span class="job-card-information"><span class="job-card-company">${esc(job.company||'公司未公开')}<i>${isSample(job)?'示例 · ':''}${esc(job.city||'地点待确认')}</i></span><strong>${esc(job.title)}</strong><span class="job-card-facts"><b>${esc(job.salary||'薪资面议')}</b><small>${score==null?esc(job.experience||'经验未注明'):`匹配 ${esc(score)} 分`}</small></span></span></span>${withBack?back(job,i):''}</button>`;
   }
   function collect(){
     cards=$$('.job-option',world);
-    entries=$$('.job-signal-card',world).map((element,i)=>({element,i:element.hasAttribute('data-job')?Number(element.dataset.job):i,slot:Number(element.dataset.slot),order:Number(element.dataset.order??i),decorative:!element.hasAttribute('data-job')}));
+    entries=$$('.job-signal-card',world).map(element=>({element,i:Number(element.dataset.job??0),slot:Number(element.dataset.slot),order:Number(element.dataset.order??0),decorative:!element.hasAttribute('data-job'),move:gsap.quickSetter(element,'css')}));
   }
   function loading(mode='match'){
     close(false);stop();generation++;items=[];active=0;empty.hidden=true;nav.hidden=true;
     phase('gathering');deck.dataset.motionStage='assembling';deck.setAttribute('aria-busy','true');counter.textContent='正在建立观测轨道';message.textContent=mode==='match'?'正在用当前简历核对岗位要求…':'正在按你的条件接收岗位信号…';
-    world.innerHTML=Array.from({length:16},(_,i)=>placeholder(i,i)).join('');collect();
-    Object.assign(state,{angle:20,build:0,pitch:-24,roll:-22,radius:initialRadius(),depth:0,perspective:1200,scale:.42,align:0,pan:0});place();
+    world.innerHTML=Array.from({length:SLOT_COUNT},(_,i)=>placeholder(i,i)).join('');collect();
+    Object.assign(state,{angle:20,build:0,pitch:-24,roll:-22,radius:initialRadius(),depth:0,perspective:1200,scale:.42,align:0,flat:0,pan:0});place();
     if(harborMotionEnabled()){
-      timeline=gsap.to(state,{build:1,duration:1.2,ease:'none',onUpdate:place,onComplete:()=>{phase('receiving');counter.textContent='轨道已建立 · 等待岗位信号';}});
+      timeline=gsap.to(state,{build:1,duration:1.2,ease:'none',onComplete:()=>{phase('receiving');counter.textContent='轨道已建立 · 等待岗位信号';}});
       spin=gsap.to(state,{angle:'-=360',duration:12,repeat:-1,ease:'none',onUpdate:place});
     }else{state.build=1;place();phase('receiving');}
   }
@@ -118,37 +160,54 @@ export function jobDeck(root,signal,loadDetail) {
     $('.deck-heading h2',deck).textContent='接收你的下一种可能';
     message.textContent='从一份简历或一个关键词开始，发现属于你的职业坐标。';
   }
-  function show(rows,{total,mode='match'}={}){
+  function show(rows,{total,mode='match',playEntrance=true,pageTurn=0}={}){
     const run=++generation;
     const enter=()=>{
-      if(signal.aborted||run!==generation)return;stop();items=rows;active=0;state.pan=0;state.build=1;empty.hidden=true;phase('entering');
-      const middle=Math.floor(Math.min(items.length,16)/2),used=new Set();
-      const html=items.map((item,i)=>{const slot=8-(i-middle);used.add(((slot%16)+16)%16);return card(item,i,slot);});
-      for(let slot=0;slot<16;slot++)if(!used.has(slot))html.push(placeholder(slot,0));
+      if(signal.aborted||run!==generation)return;
+      const animate=playEntrance&&harborMotionEnabled()&&deck.dataset.state!=='ready';
+      if(closed)focusJob?.progress(1);else close(false);
+      stop();items=rows;active=0;state.pan=0;state.build=1;empty.hidden=true;
+      if(animate)phase('entering');
+      const orbitCount=Math.min(items.length,SLOT_COUNT),middle=Math.floor(orbitCount/2),used=new Set();
+      const html=(animate?items.slice(0,orbitCount):items).map((item,i)=>{
+        const slot=8-(i-middle);
+        if(animate)used.add((slot+SLOT_COUNT)%SLOT_COUNT);
+        return card(item,i,slot,animate);
+      });
+      if(animate){
+        for(let slot=0;slot<SLOT_COUNT;slot++)if(!used.has(slot))html.push(placeholder(slot,0));
+      }
       world.innerHTML=html.join('');collect();
-      cards.forEach((button,i)=>button.addEventListener('click',()=>{if(!dragged)open(i);}));
-      counter.textContent=`已收到 ${items.length} 个岗位 · 正在进入轨道`;
+      if(animate)counter.textContent=`已收到 ${items.length} 个岗位 · 正在进入轨道`;
       const ready=()=>{
-        $$('.job-signal-placeholder',world).forEach(e=>e.remove());collect();deck.removeAttribute('aria-busy');deck.dataset.motionStage='settled';
+        $$('.job-signal-placeholder,.job-option .job-card-back',world).forEach(e=>e.remove());
+        if(animate&&items.length>orbitCount){
+          world.insertAdjacentHTML('beforeend',items.slice(orbitCount).map((item,i)=>card(item,i+orbitCount,0)).join(''));
+        }
+        collect();
+        moveWorld({rotationX:0,rotationZ:0,z:0});
+        deck.removeAttribute('aria-busy');deck.dataset.motionStage='settled';
         if(!items.length){phase('empty');empty.hidden=false;empty.innerHTML='<span>NO SIGNAL FOUND</span><h3>这一轮，还没有收到合适的岗位。</h3><p>换一个城市、关键词，或减少筛选条件后再试。</p>';counter.textContent='收到 0 个岗位';message.textContent='没有生成虚构岗位卡。';nav.hidden=true;return;}
         phase('ready');counter.textContent=total==null?`收到 ${items.length} 个岗位`:`共 ${total} 个岗位 · 本页 ${items.length} 个`;
-        nav.hidden=false;message.textContent=mode==='match'?'拖动旋转轨道 · 点选岗位查看匹配依据':'拖动旋转轨道 · 点选岗位查看完整要求';label();place();
+        nav.hidden=false;message.textContent=mode==='match'?'左右浏览岗位 · 点选查看匹配依据':'左右浏览岗位 · 点选查看完整要求';label();place();
+        dealPage(pageTurn);
       };
-      const radius=BROWSE_PERSPECTIVE,angle=Math.round(state.angle/360)*360-360;
-      place();
-      if(harborMotionEnabled()){
-        deck.dataset.motionStage='flattening';
-        timeline=gsap.timeline({onComplete:ready})
-          // Hold rotation and camera until the tilted ring is fully horizontal.
-          .to(state,{pitch:0,roll:0,duration:.48,ease:smooth,onUpdate:place},0)
+      if(animate){
+        const angle=Math.round(state.angle/360)*360-360;
+        deck.dataset.motionStage='flattening';place();
+        timeline=gsap.timeline({onUpdate:place,onComplete:ready})
+          .to(state,{pitch:0,roll:0,duration:.48,ease:smooth},0)
           .call(()=>deck.dataset.motionStage='accelerating',[],.5)
-          .to(state,{angle,duration:1,ease:'power2.inOut',onUpdate:place},.5)
+          .to(state,{angle,duration:1,ease:'power2.inOut'},.5)
           .call(()=>deck.dataset.motionStage='advancing',[],.86)
-          .to(state,{radius,depth:BROWSE_PERSPECTIVE,perspective:BROWSE_PERSPECTIVE,scale:1,align:1,duration:.94,ease:smooth,onUpdate:place},.86);
-      }else{Object.assign(state,{angle:0,radius,depth:BROWSE_PERSPECTIVE,perspective:BROWSE_PERSPECTIVE,pitch:0,roll:0,scale:1,align:1});place();ready();}
+          .to(state,{radius:BROWSE_PERSPECTIVE,depth:BROWSE_PERSPECTIVE,perspective:BROWSE_PERSPECTIVE,scale:1,align:1,duration:.94,ease:smooth},.86);
+        if(items.length)timeline
+          .call(()=>{place();deck.dataset.motionStage='sliding';},[],1.8)
+          .to(state,{flat:1,duration:.42,ease:'power2.inOut'},1.8);
+      }else ready();
     };
-    // Let the actual assembly tween finish; DOM construction time is not animation time.
-    const wait=harborMotionEnabled()&&deck.dataset.state==='gathering'?Math.max(0,(timeline?.duration()||0)-(timeline?.time()||0))+.1:0;
+    // Keep the original assembly and its pause even when the query returns immediately.
+    const wait=playEntrance&&harborMotionEnabled()&&deck.dataset.state==='gathering'?Math.max(0,timeline.duration()-timeline.time())+.1:0;
     if(wait)settleTimer=gsap.delayedCall(wait,enter);else enter();
   }
   function fail(cause){
@@ -189,7 +248,7 @@ export function jobDeck(root,signal,loadDetail) {
   }
   async function open(i) {
     if(deck.dataset.state!=='ready'||!items[i]||dialog.open)return;
-    
+    pageReveal?.progress(1);
     source=cards[i];const origin=source.getBoundingClientRect();shift(i-active);
     source.dataset.open='true';cover.innerHTML=cityArtwork(items[i].job,i)+`<div><span>${esc(items[i].job.company||'公司未公开')}</span><h2>${esc(items[i].job.title)}</h2><p>${esc(items[i].job.city||'地点待确认')} · ${esc(items[i].job.salary||'薪资面议')}</p></div>`;
     inspector.innerHTML='<p class="job-detail-loading" role="status">正在读取岗位说明与匹配依据…</p>';
@@ -204,17 +263,23 @@ export function jobDeck(root,signal,loadDetail) {
   closeButton.addEventListener('click',()=>close());
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
+  world.addEventListener('click',e=>{const card=e.target.closest('.job-option');if(card&&!dragged)open(Number(card.dataset.job));});
   $$('[data-deck-step]',deck).forEach(button=>button.addEventListener('click',()=>shift(Number(button.dataset.deckStep),true)));
   plane.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();shift(e.key==='ArrowRight'?1:-1,true);}});
   view.addEventListener('pointerdown',e=>{if(e.button!==0||deck.dataset.state!=='ready'||!e.target.closest('.job-signal-card'))return;timeline?.kill();dragStart=e.clientX;dragX=state.pan;dragged=false;});
   view.addEventListener('pointermove',e=>{if(dragStart==null)return;const delta=e.clientX-dragStart;if(Math.abs(delta)>7){dragged=true;view.setPointerCapture(e.pointerId);view.classList.add('is-dragging');state.pan=dragX+delta;place();}});
-  function release(e){if(dragStart==null)return;dragStart=null;view.classList.remove('is-dragging');if(view.hasPointerCapture(e.pointerId))view.releasePointerCapture(e.pointerId);if(dragged){shift(Math.round(-state.pan/gap()));setTimeout(()=>dragged=false,0);}}
+  function release(e){if(dragStart==null)return;dragStart=null;view.classList.remove('is-dragging');if(view.hasPointerCapture(e.pointerId))view.releasePointerCapture(e.pointerId);if(dragged){shift(Math.round(-state.pan/RAIL_GAP));setTimeout(()=>dragged=false,0);}}
   view.addEventListener('pointerup',release);view.addEventListener('pointercancel',release);
   let wheel=0;
   view.addEventListener('wheel',e=>{if(deck.dataset.state!=='ready'||items.length<2)return;e.preventDefault();wheel+=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;if(Math.abs(wheel)>45){shift(Math.sign(wheel));wheel=0;}},{passive:false});
-  const observer=new ResizeObserver(()=>{if(entries.length)place();});observer.observe(view);
-  const finishMotion=()=>{if(harborMotionEnabled())return;timeline?.progress(1);settleTimer?.progress(1);spin?.pause();focusJob?.progress(1);};
+  const observer=new ResizeObserver(([{contentRect}])=>{viewWidth=contentRect.width;viewHeight=contentRect.height;if(entries.length)place();});observer.observe(view);
+  const finishMotion=()=>{
+    if(harborMotionEnabled()){spin?.resume();return;}
+    timeline?.progress(1);settleTimer?.progress(1);spin?.pause();focusJob?.progress(1);pageReveal?.progress(1);
+    if(entries.length)place();
+  };
   document.addEventListener('atelier-motion-change',finishMotion,{signal});document.addEventListener('visibilitychange',finishMotion,{signal});
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',finishMotion,{signal});
   signal.addEventListener('abort',()=>{generation++;stop();focusJob?.kill();clearFlight();detailController?.abort();observer.disconnect();if(dialog.open)dialog.close();},{once:true});
   return {loading,show,fail,open,idle,element:deck};
 }

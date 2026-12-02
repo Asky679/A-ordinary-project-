@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -58,8 +59,14 @@ public class AhpWeightService {
     /** 选择具体岗位后，生成该岗位的 AHP 调整权重。 */
     public AhpWeightProfile profileForJob(JobEntity job) {
         if (job == null) return baseProfile;
-        double[] adjusted = baseVector.clone();
         List<String> reasons = new ArrayList<>();
+        double[] adjusted = adjustedVector(job, reasons::add);
+        if (reasons.isEmpty()) reasons.add("岗位未触发额外修正，沿用全局 AHP 基准权重");
+        return buildProfile(adjusted, job, List.copyOf(reasons));
+    }
+
+    private double[] adjustedVector(JobEntity job, Consumer<String> note) {
+        double[] adjusted = baseVector.clone();
         String title = safe(job.getTitle());
         String text = String.join(" ", title, safe(job.getCategory()), safe(job.getExperience()),
                 safe(job.getEducation()), safe(job.getJobRequirements()), safe(job.getJobDescription()),
@@ -74,13 +81,13 @@ public class AhpWeightService {
             multiply(adjusted, EVIDENCE, 1.15);
             multiply(adjusted, SKILLS, 1.08);
             multiply(adjusted, EDUCATION, 1.03);
-            reasons.add("实习/校招/低经验门槛：降低工作经验权重，提高技能与项目证据权重");
+            note.accept("实习/校招/低经验门槛：降低工作经验权重，提高技能与项目证据权重");
         } else if (senior) {
             multiply(adjusted, EXPERIENCE, 1.38);
             multiply(adjusted, EVIDENCE, 1.18);
             multiply(adjusted, SKILLS, 1.05);
             multiply(adjusted, EDUCATION, 0.90);
-            reasons.add("高级/资深岗位：提高工作经验与项目证据权重，适当降低学历权重");
+            note.accept("高级/资深岗位：提高工作经验与项目证据权重，适当降低学历权重");
         }
 
         int skillCount = skillCount(job.getSkillsJson());
@@ -88,51 +95,57 @@ public class AhpWeightService {
             multiply(adjusted, SKILLS, 1.10);
             multiply(adjusted, ROLE, 1.04);
             multiply(adjusted, EVIDENCE, 1.06);
-            reasons.add("岗位技能栈较宽：提高技能匹配、岗位方向与项目证据权重");
+            note.accept("岗位技能栈较宽：提高技能匹配、岗位方向与项目证据权重");
         }
 
         if (containsAny(text, "高并发", "分布式", "微服务", "架构设计", "性能优化", "源码", "jvm", "内核")) {
             multiply(adjusted, SKILLS, 1.10);
             multiply(adjusted, EXPERIENCE, 1.07);
             multiply(adjusted, EVIDENCE, 1.08);
-            reasons.add("岗位强调高并发、分布式或架构能力：提高技能、经验与项目证据权重");
+            note.accept("岗位强调高并发、分布式或架构能力：提高技能、经验与项目证据权重");
         }
 
         if (containsAny(text, "项目经验", "工程化", "落地", "交付", "实践经历")) {
             multiply(adjusted, EVIDENCE, 1.12);
-            reasons.add("任职要求强调工程落地：提高项目证据权重");
+            note.accept("任职要求强调工程落地：提高项目证据权重");
         }
 
         if (containsAny(text, "硕士及以上", "博士", "硕士研究生", "博士研究生")) {
             multiply(adjusted, EDUCATION, 1.25);
-            reasons.add("岗位明确硕士或博士要求：提高学历背景权重");
+            note.accept("岗位明确硕士或博士要求：提高学历背景权重");
         }
 
         if (containsAny(text, "驻场", "出差", "现场", "本地到岗")) {
             multiply(adjusted, CITY, 1.35);
-            reasons.add("岗位包含驻场、出差或现场要求：提高城市偏好权重");
+            note.accept("岗位包含驻场、出差或现场要求：提高城市偏好权重");
         }
 
-        if (reasons.isEmpty()) {
-            reasons.add("岗位未触发额外修正，沿用全局 AHP 基准权重");
-        }
-        return buildProfile(adjusted, job, List.copyOf(reasons));
+        return adjusted;
     }
 
     public AgentMatchWeights weightsForJob(JobEntity job) {
-        return profileForJob(job).baselineWeights();
+        return job == null ? baselineWeights() : scoreWeights(allocatePercent(profileVector(adjustedVector(job, reason -> {}))));
     }
 
     public AgentMatchWeights baselineWeights() {
         return baseProfile.baselineWeights();
     }
 
-    private AhpWeightProfile buildProfile(double[] source, JobEntity job, List<String> reasons) {
+    private double[] profileVector(double[] source) {
         double[] vector = normalize(source);
         for (int i = 0; i < vector.length; i++) {
             vector[i] = Math.max(0.02, Math.min(0.55, vector[i]));
         }
-        vector = roundToUnitSum(vector);
+        return roundToUnitSum(vector);
+    }
+
+    private AgentMatchWeights scoreWeights(int[] percent) {
+        return new AgentMatchWeights(percent[SKILLS], percent[ROLE], percent[EXPERIENCE],
+                percent[EDUCATION], percent[CITY], percent[EVIDENCE]);
+    }
+
+    private AhpWeightProfile buildProfile(double[] source, JobEntity job, List<String> reasons) {
+        double[] vector = profileVector(source);
         int[] percent = allocatePercent(vector);
 
         List<AhpCriterionWeight> criteria = new ArrayList<>();
@@ -142,9 +155,7 @@ public class AhpWeightService {
         List<List<Double>> matrixView = Arrays.stream(MATRIX)
                 .map(row -> Arrays.stream(row).map(this::round6).boxed().toList())
                 .toList();
-        AgentMatchWeights scoreWeights = new AgentMatchWeights(
-                percent[SKILLS], percent[ROLE], percent[EXPERIENCE],
-                percent[EDUCATION], percent[CITY], percent[EVIDENCE]);
+        AgentMatchWeights scoreWeights = scoreWeights(percent);
 
         double[] weighted = multiply(MATRIX, baseVector);
         double lambdaMax = 0;

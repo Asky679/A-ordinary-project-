@@ -174,6 +174,12 @@ body[data-layer="work"] #work-content .job-observatory .job-inspector .actions .
 body:has(.job-observatory) .bar .quick-nav summary{border-radius:7px;border-color:#a38d6a7a;background:#102c3bd1;color:#d7c8ac}body:has(.job-observatory) .bar .quick-nav nav{border-radius:11px;background:#112d3b;border-color:#a18b685c;color:#e5d7bb}
 .job-observatory ::selection,body:has(.job-observatory) #dialog ::selection{background:#5b6c6b;color:#fff1d5}
 .job-card-company{font-size:10px;line-height:1.2}.job-card-information>strong{font-size:14px;line-height:1.25}.job-card-facts b{font-size:13px}.job-card-facts small{font-size:10px}
+
+.job-option .job-card-front>.job-city-art{height:var(--job-art-height,148px)}
+.job-option .job-card-information{opacity:var(--job-info-opacity,0)}
+.job-signal-deck[data-state="ready"] .job-option .job-card-front>.job-city-art{height:86px}
+.job-signal-deck[data-state="ready"] .job-option .job-card-information{opacity:1}
+.job-signal-deck[data-state="ready"] :is(.deck-card-plane,.deck-orbit-world,.job-option){transform-style:flat}
 .job-observatory input[type="range"]{accent-color:#d9ba85}.job-observatory input[type="range"]::-webkit-slider-runnable-track{background:#817964}.job-observatory input[type="range"]::-webkit-slider-thumb{background:#d9ba85;border-color:#f0dfbd;border-radius:3px;box-shadow:0 0 8px #d9ba8526}.job-observatory input[type="range"]:active::-webkit-slider-thumb{background:#f5ddb2;box-shadow:0 0 10px #d9ba8533}
 body[data-layer="work"] #work-content .job-observatory .job-result-tools .quiet{border-radius:8px;background:#15313f;color:#d7c6a4;border-color:#9f8d6866}body[data-layer="work"] #work-content .job-observatory .job-inspector :is(.job-weights,.job-inspector-content .row){border-radius:8px;background:#15333f;border-color:#9b88614d;color:#d7d7c8}.job-observatory .job-inspector .chip{border-radius:5px;border-color:#a58f6652;background:#1a3946;color:#cecfbf}
 body:has(.job-observatory) #dialog{background:#112d3b;color:#ded5c0;border-color:#ae987470;border-radius:14px}body:has(.job-observatory) #dialog h2{font-family:'SimSun',serif;color:#eadbc0}body:has(.job-observatory) #dialog .archive-summary{background:#112d3b;color:#d8d2be}body:has(.job-observatory) #dialog .quiet{border-radius:7px;background:#1b3844;color:#dfcca8;border-color:#a38e6870}
@@ -198,3 +204,54 @@ body[data-layer="work"] #work-content .job-observatory .job-card-dialog.is-openi
 @keyframes job-detail-spin{to{transform:rotate(360deg)}}
 body.no-motion .job-detail-loading::before{animation:none}
 @media(prefers-reduced-motion:reduce){.job-detail-loading::before{animation:none}}
+
+body[data-layer="work"] #work-content .job-observatory #job-search label[hidden]{display:none}
+
+.job-result-tools{max-width:92vw;flex-wrap:wrap}
+.job-result-tools .job-pager{position:relative;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.job-result-tools .job-pager button,.job-page-choice>summary{
+  min-height:34px;padding:6px 10px;border:1px solid #a293755e;border-radius:7px;
+  background:#102b3b;color:#e5dac4;font:11px/1.5 'Microsoft YaHei',sans-serif;
+}
+.job-result-tools .job-pager button:disabled{opacity:.46;cursor:default}
+.job-page-choice{position:relative}
+.job-page-choice>summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;font-variant-numeric:tabular-nums}
+.job-page-choice>summary::-webkit-details-marker{display:none}
+.job-page-choice>summary::after{content:'';width:5px;height:5px;border:solid #c4b48d;border-width:0 1px 1px 0;transform:rotate(45deg);margin-top:-3px}
+.job-page-choice[open]>summary::after{transform:rotate(225deg);margin-top:3px}
+.job-result-tools .job-pager button:not(:disabled):hover,.job-page-choice>summary:hover,.job-page-choice[open]>summary{background:#203d46;border-color:#bba078;color:#fff0d3}
+.job-page-panel{
+  position:absolute;z-index:1;top:calc(100% + 7px);right:-45px;width:min(226px,82vw);padding:11px;
+  border:1px solid #a9946b9c;border-radius:10px;background:#102c3b;color:#eadcc5;box-shadow:0 12px 27px #030b1777;
+}
+.job-page-panel form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.job-page-panel form label{grid-column:1/-1;margin:0;color:#e5dac4;font-size:11px}
+#work-content .job-observatory .job-page-panel input{width:100%;min-width:0;min-height:34px;padding:5px 9px;border:1px solid #a293755e;border-radius:7px;background:#0c2230;color:#f2e4c9;caret-color:#e7c88f;font-size:12px}
+#work-content .job-observatory .job-page-panel input:focus{background:#0c2230;border-color:#bba078;outline:2px solid #bea16e;outline-offset:1px}
+.job-result-tools .job-pager .job-page-panel [type="submit"]{background:#d8ba86;border-color:#e4c99d;color:#18313c}
+.job-page-nearby,.job-page-ends{display:flex;gap:5px;margin-top:8px}
+.job-result-tools .job-pager .job-page-nearby button{flex:1;padding-inline:3px;font-variant-numeric:tabular-nums}
+.job-result-tools .job-pager [aria-current="page"]{background:#2a414a;border-color:#d7b982;color:#ffe5b4}
+.job-page-ends{justify-content:space-between}
+.job-page-status{position:absolute;top:calc(100% + 7px);right:0;color:#cfbd9d}
+.job-pager:has(.job-page-choice[open]) .job-page-status{visibility:hidden}
+
+@media(max-width:680px){
+  .observatory-top{height:88px;padding:17px 16px 0;align-items:flex-start}
+  .observatory-top>span,.deck-eyebrow{display:none}
+  .observatory-top nav{position:absolute;top:49px;left:16px;right:16px;justify-content:space-between;gap:8px}
+  body:has(.job-observatory) .bar{top:12px;left:auto;right:16px}
+  .deck-heading{top:94px;display:grid;gap:4px}
+  .deck-heading h2{margin-top:0;font-size:19px}
+  .job-signal-deck:is([data-state="gathering"],[data-state="receiving"],[data-state="entering"]) .deck-heading h2{display:none}
+  .job-result-tools{left:4vw;right:auto;top:160px;gap:8px}
+  .job-observatory:not([data-presentation="idle"]) .orbit-launcher{bottom:76px}
+  .orbit-launcher button{min-width:0;white-space:nowrap}
+  .deck-footer{bottom:17px;gap:10px}
+  .deck-navigation{gap:8px}
+  .deck-message{min-width:0}
+  .job-focus-layout{grid-template-columns:1fr;grid-template-rows:minmax(78px,auto) minmax(0,1fr)}
+  .job-focus-cover{min-height:78px;border-right:0}
+  .job-focus-cover>div{padding:10px 16px}
+  .job-focus-cover h2{font-size:18px}
+}

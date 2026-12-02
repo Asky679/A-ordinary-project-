@@ -1,4 +1,4 @@
-"""Warm-blue orbital motion, stable hover and accessible controls. API cases are fixtures."""
+"""Original orbit sequence and horizontal result navigation. API cases are fixtures."""
 import os
 import re
 from pathlib import Path
@@ -22,10 +22,12 @@ with sync_playwright() as pw:
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.add_init_script(TOKEN+";localStorage.setItem('atelier-active-resume:demo','202')")
         def evidence(route):
-            data=route.fetch().json()
-            for item in data['data']:item['matchedSkills']=['Java']
+            data=route.fetch(url=route.request.url.replace('/recommend/page?', '/recommend?')).json()
+            rows=data['data']
+            for item in rows:item['matchedSkills']=['Java']
+            data['data']={'items':rows,'total':len(rows)}
             route.fulfill(json=data)
-        page.route('**/api/jobs/recommend?*',evidence)
+        page.route('**/api/jobs/recommend/page?*',evidence)
         page.goto(BASE+'#jobs?work=1',wait_until='networkidle')
         expect(page.locator('.job-search-console')).not_to_be_visible()
         expect(page.locator('.job-filter-desk')).not_to_be_visible()
@@ -53,11 +55,12 @@ with sync_playwright() as pw:
           new MutationObserver(()=>orbitPhases.push(deck.dataset.state)).observe(deck,{attributes:true,attributeFilter:['data-state']});
           function sample(){
             const stage=deck.dataset.motionStage;
-            if(stage==='flattening'||stage==='accelerating'){
+            if(['assembling','flattening','accelerating','advancing','sliding'].includes(stage)){
               const world=deck.querySelector('.deck-orbit-world');
-              const card=world.querySelector('.job-option');
+              const card=world.firstElementChild;
               const matrix=new DOMMatrixReadOnly(getComputedStyle(world).transform);
-              orbitFrames.push({stage,pose:getComputedStyle(card).transform,level:Math.hypot(matrix.m12,matrix.m13,matrix.m23,matrix.m31,matrix.m32,matrix.m43)});
+              if(card) orbitFrames.push({stage,pose:getComputedStyle(card).transform,depth:matrix.m43,
+                art:!!card.querySelector('.job-city-art'),real:card.matches('.job-option')});
             }
             if(stage!=='settled')requestAnimationFrame(sample);
           }
@@ -68,28 +71,26 @@ with sync_playwright() as pw:
             page.wait_for_timeout(280)
             visible=page.locator('.job-signal-placeholder').evaluate_all('es=>es.filter(e=>Number(getComputedStyle(e).opacity)>.05).length')
             assert 1<=visible<=7,visible
+            expect(page.locator('.job-signal-placeholder .job-city-art')).to_have_count(32)
             assert page.locator('.observatory-top').evaluate('e=>e.inert')
             page.wait_for_timeout(550)
             page.screenshot(path=OUT/f'ring-{width}.jpg',quality=78)
         ready(page)
         if motion=='no-preference':
             frames=page.evaluate('orbitFrames')
-            flatten=[frame for frame in frames if frame['stage']=='flattening']
-            spin=[frame for frame in frames if frame['stage']=='accelerating']
-            assert len(flatten)>2 and len({frame['pose'] for frame in flatten})==1,flatten
-            assert len({frame['pose'] for frame in spin})>2 and all(frame['level']<.001 for frame in spin),spin
+            for stage in ('assembling','flattening','accelerating','advancing','sliding'):
+                samples=[frame for frame in frames if frame['stage']==stage]
+                assert len(samples)>2, samples
+                assert all(frame['art'] and frame['real']==(stage!='assembling') for frame in samples), samples
+                poses={frame['pose'] for frame in samples}
+                assert (len(poses)==1 if stage=='flattening' else len(poses)>2), samples
+                if stage=='advancing':assert max(frame['depth'] for frame in samples)>2300, samples
         expect(page.locator('.job-option')).to_have_count(3)
-        matrices=page.locator('.job-option').evaluate_all('es=>es.map(e=>{const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);return {z:m.m43,visible:!e.inert,opacity:Number(getComputedStyle(e).opacity)}})')
-        assert max(x['z'] for x in matrices)-min(x['z'] for x in matrices)>10,matrices
-        assert all(x['visible'] and x['opacity']==1 for x in matrices),matrices
-        # Camera sits inside the cylinder: near cards pass behind the eye;
-        # the far side becomes the readable gallery, with inward-facing fronts.
-        assert page.locator('.deck-orbit-world').evaluate('e=>new DOMMatrixReadOnly(getComputedStyle(e).transform).m43') == 2400
-        assert page.locator('.deck-view').evaluate('e=>getComputedStyle(e).perspective') == '2400px'
-        assert all(x['z'] < -2300 for x in matrices),matrices
-        boxes=page.locator('.job-option').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,width:r.width,height:r.height}}).sort((a,b)=>a.x-b.x)')
+        matrices=page.locator('.job-option').evaluate_all('es=>es.map(e=>{const m=new DOMMatrixReadOnly(getComputedStyle(e).transform);return {z:m.m43,tilt:m.m13,visible:!e.inert}})')
+        assert all(x['visible'] and x['z']==0 and x['tilt']==0 for x in matrices),matrices
+        boxes=page.locator('.job-option').evaluate_all('es=>es.map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})')
+        assert len({b['y'] for b in boxes})==len({b['height'] for b in boxes})==1, boxes
         assert min(boxes[i+1]['x']-boxes[i]['x']-boxes[i]['width'] for i in range(len(boxes)-1))>22,boxes
-        assert max(b['height'] for b in boxes)/min(b['height'] for b in boxes)<1.025,boxes
         if motion=='no-preference':assert all(phase in page.evaluate('orbitPhases') for phase in ['gathering','receiving','entering','ready']),page.evaluate('orbitPhases')
         page.screenshot(path=OUT/f'ready-{width}.jpg',quality=78)
         job=page.locator('.job-option').nth(1)
@@ -136,7 +137,7 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth&&window.scrollY===0')
         assert not errors,errors
         page.locator('.quick-nav summary').click();page.locator('.quick-nav nav').get_by_text('成长记录',exact=True).click();expect(page.locator('.growth-timeline')).to_be_visible()
-        page.close();print('PASS',width,motion,'full screen / flatten before spin / inside camera / gentle perspective / card gaps / stable hover / detail / keyboard',flush=True)
+        page.close();print('PASS',width,motion,'illustrated orbit / flatten / original spin / camera advance / flat X-axis order / stable hover / detail / keyboard',flush=True)
     page=browser.new_page(viewport={'width':1440,'height':900});page.add_init_script(TOKEN)
     page.goto(BASE+'#jobs?work=1',wait_until='networkidle')
     pending=[];page.route('**/api/jobs/page?*',lambda r:pending.append(r))

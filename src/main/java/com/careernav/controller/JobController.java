@@ -82,6 +82,25 @@ public class JobController {
         return ApiResponse.ok(jobs.agentRerank(resumes.get(request.resumeId()), request.jobIds()));
     }
 
+    @GetMapping("/recommend/page")
+    public ApiResponse<CityJobPage> recommendationPage(
+            @RequestParam Long resumeId,
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "") String city,
+            @RequestParam(defaultValue = "match") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "24") int size,
+            @RequestParam(defaultValue = "") String excludedCities,
+            @RequestParam(defaultValue = "") String category,
+            @RequestParam(defaultValue = "") String experience,
+            @RequestParam(defaultValue = "") String education,
+            @RequestParam(defaultValue = "0") int salaryMin,
+            @RequestParam(defaultValue = "") String industry) {
+        JobService.JobFilter filter = new JobService.JobFilter(category, experience, education, salaryMin, industry);
+        return ApiResponse.ok(jobs.recommendationPage(resumes.get(resumeId), city, keyword, sort,
+                page, size, Arrays.asList(excludedCities.split("[,，]")), filter));
+    }
+
     @GetMapping("/cities")
     public ApiResponse<List<CityJobCount>> cityCounts() {
         return ApiResponse.ok(jobs.cityCounts());
