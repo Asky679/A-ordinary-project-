@@ -1,20 +1,3 @@
-#interview-settings .blueprint-sheet .chip {
-  border-color:#a0ac91;
-  background:#fffdf8;
-  color:#354a37;
-}
-#interview-settings .interview-mode-card>span {
-  border-color:#d7cab6;
-  background:#fffdf8;
-}
-#interview-settings .interview-mode-card input:checked+span {
-  border-color:#647554;
-  background:#e8eddf;
-  box-shadow:inset 0 0 0 1px #647554;
-}
-#interview-settings .interview-mode-card input:checked+span :is(strong,small) {color:#354a37}
-#interview-settings .interview-mode-card input:focus-visible+span {outline-color:#7a8d6c}
-
 body[data-route="interview"]:has(.interview-layout:not([data-interview-view="summary"])) .work-masthead {
   display:none;
 }

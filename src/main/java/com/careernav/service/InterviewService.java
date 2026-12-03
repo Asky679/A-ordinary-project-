@@ -65,7 +65,7 @@ public class InterviewService {
         String interviewMode = normalizeMode(request.interviewMode());
         InterviewProjectEvidence projectEvidence = projectEvidence(request.projectEvidence(), resume);
         JobInterviewBlueprint jobBlueprint = blueprintService.build(job, resume);
-        List<CandidateStoryView> storyBank = storyBankService.loadForInterview(resume.id());
+        List<CandidateStoryView> storyBank = storyBankService.loadForInterview(resume, job);
         InterviewSessionEntity entity = new InterviewSessionEntity();
         entity.setUserId(AuthContext.userIdOrNull());
         entity.setDataKind(AuthContext.dataKind());
@@ -84,6 +84,7 @@ public class InterviewService {
         entity.setMessagesJson(jsonCodec.write(List.of()));
         entity.setProjectEvidenceJson(jsonCodec.write(projectEvidence));
         entity.setJobBlueprintJson(jsonCodec.write(jobBlueprint));
+        entity.setUsedStoryIdsJson(jsonCodec.write(List.of()));
         entity.setStartedAt(LocalDateTime.now());
         entity.setUpdatedAt(entity.getStartedAt());
         entity = repository.save(entity);
@@ -91,6 +92,7 @@ public class InterviewService {
         if (agentAvailable) {
             LangGraphInterviewClient.AgentTurn turn = langGraphClient.start(entity.getId(), resume, job, difficulty, interviewMode, projectEvidence, jobBlueprint, storyBank);
             if (turn != null && turn.question() != null && !turn.question().isBlank()) {
+                applyStoryUsage(entity, turn);
                 entity.setMessagesJson(jsonCodec.write(List.of(
                         new InterviewMessage("assistant", turn.question(), LocalDateTime.now(), null, null))));
                 entity.setCurrentRound(Math.max(1, turn.round()));
@@ -146,6 +148,7 @@ public class InterviewService {
                     interviewMode, projectEvidence, jobBlueprint, entity.getCurrentRound());
             if (turn != null) {
                 entity.setLocalInterview(false);
+                applyStoryUsage(entity, turn);
                 int score = turn.score() == null ? 0 : Math.max(0, Math.min(100, turn.score()));
                 String feedback = turn.feedback() == null || turn.feedback().isBlank()
                         ? "已完成本轮回答评估。" : turn.feedback();
@@ -730,6 +733,17 @@ public class InterviewService {
         entity.setSkillEvidenceJson(jsonCodec.write(evidence));
     }
 
+    private void applyStoryUsage(InterviewSessionEntity entity, LangGraphInterviewClient.AgentTurn turn) {
+        if (entity == null || turn == null || turn.usedStoryIds() == null || turn.usedStoryIds().isEmpty()) return;
+        List<Long> existing = new ArrayList<>(jsonCodec.readList(entity.getUsedStoryIdsJson(), Long.class));
+        LinkedHashSet<Long> merged = new LinkedHashSet<>(existing);
+        List<Long> newlyUsed = turn.usedStoryIds().stream()
+                .filter(Objects::nonNull).filter(id -> !merged.contains(id)).distinct().toList();
+        if (!newlyUsed.isEmpty()) storyBankService.markUsedStories(entity.getResumeId(), newlyUsed);
+        merged.addAll(newlyUsed);
+        entity.setUsedStoryIdsJson(jsonCodec.write(List.copyOf(merged)));
+    }
+
     private InterviewView toView(InterviewSessionEntity entity) {
         int overallScore = entity.getOverallScore() == null ? 0 : entity.getOverallScore();
         String scoringVersion = entity.getScoringVersion();
@@ -746,6 +760,7 @@ public class InterviewService {
                 jsonCodec.readList(entity.getSkillEvidenceJson(), InterviewSkillEvidence.class),
                 readProjectEvidence(entity, null),
                 readJobBlueprint(entity),
+                jsonCodec.readList(entity.getUsedStoryIdsJson(), Long.class),
                 entity.getDataKind() == null ? "LEGACY" : entity.getDataKind(),
                 entity.getStartedAt(), entity.getUpdatedAt(), entity.getDeletedAt());
     }

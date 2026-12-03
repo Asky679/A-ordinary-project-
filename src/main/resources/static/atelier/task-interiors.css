@@ -196,3 +196,54 @@ body[data-layer="work"] .room-work-masthead[data-work-heading] p { max-width:non
 body[data-layer="work"] #work-content input[type="range"] { background:transparent; border:0; padding:0; min-height:24px; }
 body[data-layer="work"] .journal-spread .journal-action { border:0; }
 body[data-layer="work"] .studio-edit-grid .studio-index button[aria-current] { color:#4e331d; background:#fbf3e4; }
+
+
+@media (max-width: 760px) {
+  body[data-layer="work"] #growth-report .diagnosis-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+
+/* 故事库来源选择：避免通用表单背景覆盖复选框选中态 */
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  min-height: 18px !important;
+  padding: 0;
+  border: 1.5px solid #b9a484;
+  border-radius: 4px;
+  background: #fffaf2;
+  box-shadow: none;
+  cursor: pointer;
+}
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"]:hover {
+  border-color: #94642f;
+}
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"]:checked {
+  border-color: #94642f;
+  background: #94642f;
+}
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  width: 8px;
+  height: 4px;
+  border: solid #fff;
+  border-width: 0 0 2px 2px;
+  border-radius: 0;
+  background: transparent;
+  rotate: -45deg;
+  translate: 0 -1px;
+}
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"]:focus-visible {
+  outline: 2px solid #94642f;
+  outline-offset: 2px;
+}
+body[data-layer="work"] #work-content .story-source-option input[type="checkbox"]:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}

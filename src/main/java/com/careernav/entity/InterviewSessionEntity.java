@@ -18,6 +18,7 @@ public class InterviewSessionEntity {
     @Column(columnDefinition = "text") private String skillEvidenceJson;
     @Column(columnDefinition = "text") private String projectEvidenceJson;
     @Column(columnDefinition = "text") private String jobBlueprintJson;
+    @Column(columnDefinition = "text") private String usedStoryIdsJson;
     private LocalDateTime startedAt; private LocalDateTime updatedAt; private LocalDateTime deletedAt;
 
     public Long getId() { return id; } public void setId(Long id) { this.id = id; }
@@ -39,6 +40,7 @@ public class InterviewSessionEntity {
     public String getSkillEvidenceJson() { return skillEvidenceJson; } public void setSkillEvidenceJson(String v) { skillEvidenceJson = v; }
     public String getProjectEvidenceJson() { return projectEvidenceJson; } public void setProjectEvidenceJson(String v) { projectEvidenceJson = v; }
     public String getJobBlueprintJson() { return jobBlueprintJson; } public void setJobBlueprintJson(String v) { jobBlueprintJson = v; }
+    public String getUsedStoryIdsJson() { return usedStoryIdsJson; } public void setUsedStoryIdsJson(String v) { usedStoryIdsJson = v; }
     public LocalDateTime getStartedAt() { return startedAt; } public void setStartedAt(LocalDateTime v) { startedAt = v; }
     public LocalDateTime getUpdatedAt() { return updatedAt; } public void setUpdatedAt(LocalDateTime v) { updatedAt = v; }
     public LocalDateTime getDeletedAt() { return deletedAt; } public void setDeletedAt(LocalDateTime v) { deletedAt = v; }

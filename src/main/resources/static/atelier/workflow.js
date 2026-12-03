@@ -1,7 +1,7 @@
 
 import { request } from './api.js';
 import { $, $$, esc, options, empty, error, link, task, chips } from './ui.js';
-import { learning, renderReport } from './practice.js?v=growth-archive-1';
+import { learning, renderReport } from './practice.js?v=story-memory-1';
 import { postingPath } from './job-sky-layout.js';
 import { filterDemo } from './auth.js';
 import { traceRun } from './interior-motion.js?v=task-interiors-3';

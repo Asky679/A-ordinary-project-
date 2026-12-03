@@ -80,7 +80,8 @@ public class DiagnosisService {
                 base.matchedKeywords(), base.missingKeywords(), suggestions,
                 enrichment.toolCalls(), base.learningPlan(),
                 base.jobMatchSource(), base.ruleMatchScore(), base.agentMatchScore(), base.agentMatchBreakdown(),
-                base.resumeUpdatedAt(), base.createdAt(), base.dataKind());
+                base.resumeUpdatedAt(), base.createdAt(), base.dataKind(), base.rubricLabel(), base.evidence(),
+                base.previousOverallScore(), base.scoreDelta(), base.confidence());
 
         repository.findById(base.id()).ifPresent(entity -> {
             entity.setReportJson(jsonCodec.write(enriched));
@@ -109,6 +110,7 @@ public class DiagnosisService {
         AgentMatchItem targetMatch = jobId == null ? null : jobService.targetMatch(resume, jobId);
         String targetRole = job == null ? resume.targetRole() : job.title();
 
+        Rubric rubric = rubricFor(resume, job);
         int completeness = completeness(resume);
         int achievement = achievement(resume);
         int depth = depth(resume);
@@ -117,14 +119,14 @@ public class DiagnosisService {
         int credibility = credibility(resume);
 
         List<DiagnosisDimension> qualityDimensions = List.of(
-                new DiagnosisDimension("内容完整性", completeness, 20, comment(completeness, "基础信息、教育、技能与项目字段")),
-                new DiagnosisDimension("成果量化", achievement, 20, achievement >= 75 ? "项目成果有明确指标" : "缺少可验证的规模、性能或业务结果"),
-                new DiagnosisDimension("技术深度", depth, 15, depth >= 75 ? "技能与项目能够相互支撑" : "技能数量较多，但项目证据不足"),
-                new DiagnosisDimension("表达与ATS", expression, 20, expression >= 75 ? "关键词与行动表达较清晰" : "关键词密度或行动表达仍有提升空间"),
-                new DiagnosisDimension("教育基础与真实性", education, 10,
+                new DiagnosisDimension("内容完整性", completeness, rubric.completeness(), comment(completeness, "基础信息、教育、技能与项目字段")),
+                new DiagnosisDimension("成果量化", achievement, rubric.achievement(), achievement >= 75 ? "项目成果有明确指标" : "缺少可验证的规模、性能或业务结果"),
+                new DiagnosisDimension("技术深度", depth, rubric.depth(), depth >= 75 ? "技能与项目能够相互支撑" : "技能数量较多，但项目证据不足"),
+                new DiagnosisDimension("表达与ATS", expression, rubric.expression(), expression >= 75 ? "关键词与行动表达较清晰" : "关键词密度或行动表达仍有提升空间"),
+                new DiagnosisDimension("教育基础与真实性", education, rubric.education(),
                         resume.educationVerified() ? "学历、学校、专业背景及材料真实性均已核验"
                                 : "学历材料未通过或尚未完成真实性核验，按不合格学历处理"),
-                new DiagnosisDimension("项目可信度", credibility, 15, credibility >= 75 ? "项目与成果能够验证技能" : "项目或实习证据不足")
+                new DiagnosisDimension("项目可信度", credibility, rubric.credibility(), credibility >= 75 ? "项目与成果能够验证技能" : "项目或实习证据不足")
         );
         int resumeQualityScore = weightedScore(qualityDimensions);
         Integer jobMatchScore = targetMatch == null ? null : targetMatch.finalScore();
@@ -139,6 +141,11 @@ public class DiagnosisService {
         int overallScore = jobMatchScore == null ? resumeQualityScore
                 : (int) Math.round(jobMatchScore * 0.6 + resumeQualityScore * 0.4);
         String level = level(overallScore);
+        List<DiagnosisEvidence> evidence = buildEvidence(resume, qualityDimensions, completeness, achievement,
+                depth, expression, education, credibility);
+        String confidence = confidenceLabel(evidence);
+        Integer previousScore = previousScore(owner.getUserId(), resumeId, jobId).previous();
+        Integer scoreDelta = previousScore == null ? null : overallScore - previousScore;
         String summary = buildSummary(targetRole, resumeQualityScore, jobMatch, targetMatch, qualityDimensions);
 
         Set<String> matched = jobMatch == null ? Set.of() : new LinkedHashSet<>(jobMatch.matchedSkills());
@@ -171,7 +178,8 @@ public class DiagnosisService {
                 qualityDimensions, effectiveMatchBreakdown, strengths,
                 List.copyOf(matched), List.copyOf(missing), suggestions, List.of(), learningPlan,
                 jobMatchSource, ruleMatchScore, agentMatchScore, agentMatchBreakdown,
-                resume.updatedAt(), LocalDateTime.now(), dataKind);
+                resume.updatedAt(), LocalDateTime.now(), dataKind,
+                rubric.label(), evidence, previousScore, scoreDelta, confidence);
         if (!persist) return draft;
 
         DiagnosisReportEntity entity = new DiagnosisReportEntity();
@@ -192,7 +200,8 @@ public class DiagnosisService {
                 draft.level(), draft.summary(), draft.dimensions(), draft.jobMatchBreakdown(), draft.strengths(),
                 draft.matchedKeywords(), draft.missingKeywords(), draft.suggestions(), draft.agentTrace(), draft.learningPlan(),
                 draft.jobMatchSource(), draft.ruleMatchScore(), draft.agentMatchScore(), draft.agentMatchBreakdown(),
-                draft.resumeUpdatedAt(), draft.createdAt(), draft.dataKind());
+                draft.resumeUpdatedAt(), draft.createdAt(), draft.dataKind(), draft.rubricLabel(), draft.evidence(),
+                draft.previousOverallScore(), draft.scoreDelta(), draft.confidence());
         entity.setReportJson(jsonCodec.write(report));
         repository.save(entity);
         return report;
@@ -251,7 +260,9 @@ public class DiagnosisService {
                 report.jobMatchBreakdown(), report.strengths(), report.matchedKeywords(),
                 report.missingKeywords(), report.suggestions(), report.agentTrace(), report.learningPlan(),
                 report.jobMatchSource(), report.ruleMatchScore(), report.agentMatchScore(),
-                report.agentMatchBreakdown(), report.resumeUpdatedAt(), report.createdAt(), dataKind);
+                report.agentMatchBreakdown(), report.resumeUpdatedAt(), report.createdAt(), dataKind,
+                report.rubricLabel(), report.evidence(), report.previousOverallScore(),
+                report.scoreDelta(), report.confidence());
     }
 
     @Transactional(readOnly = true)
@@ -282,6 +293,110 @@ public class DiagnosisService {
     private int weightedScore(List<DiagnosisDimension> dimensions) {
         return (int) Math.round(dimensions.stream().mapToDouble(item -> item.score() * item.weight() / 100.0).sum());
     }
+
+    /** 岗位族和求职级别共同决定质量评分口径，避免所有岗位使用同一套权重。 */
+    private Rubric rubricFor(ResumeView resume, JobView job) {
+        String role = (safeText(job == null ? resume.targetRole() : job.title(), "")
+                + " " + safeText(job == null ? "" : job.category(), "")).toLowerCase(Locale.ROOT);
+        String experience = safeText(job == null ? "" : job.experience(), "").toLowerCase(Locale.ROOT);
+        String level = experience.contains("5年") || experience.contains("5-10")
+                || role.contains("高级") || role.contains("资深") ? "高级/社招"
+                : experience.contains("3-5") ? "中级"
+                : "校招/初级";
+        if (role.contains("前端") || role.contains("front") || role.contains("vue") || role.contains("react")) {
+            return new Rubric("前端开发 · " + level, 20, 20, 15, 20, 5, 20);
+        }
+        if (role.contains("测试") || role.contains("qa") || role.contains("test")) {
+            return new Rubric("测试/质量 · " + level, 20, 20, 15, 15, 10, 20);
+        }
+        if (role.contains("数据") || role.contains("算法") || role.contains("ai")
+                || role.contains("人工智能") || role.contains("机器学习")) {
+            return new Rubric("数据/AI · " + level, 15, 20, 25, 15, 5, 20);
+        }
+        if (role.contains("运维") || role.contains("安全") || role.contains("devops")) {
+            return new Rubric("运维/安全 · " + level, 20, 20, 20, 15, 5, 20);
+        }
+        if (role.contains("java") || role.contains("后端") || role.contains("backend")
+                || role.contains("服务端")) {
+            return new Rubric("Java 后端 · " + level, 15, 25, 20, 15, 5, 20);
+        }
+        return new Rubric("通用技术岗 · " + level, 20, 20, 15, 20, 10, 15);
+    }
+
+    private List<DiagnosisEvidence> buildEvidence(ResumeView resume, List<DiagnosisDimension> dimensions,
+                                                  int completeness, int achievement, int depth,
+                                                  int expression, int education, int credibility) {
+        String projects = safe(resume.projects()).stream().limit(2)
+                .map(item -> item.name() + "：" + n(item.description()) + " " + n(item.challenge())
+                        + " " + n(item.highlight()))
+                .collect(Collectors.joining("；"));
+        String experience = safe(resume.experiences()).stream().limit(2)
+                .map(item -> item.company() + " " + item.position() + "：" + n(item.description())
+                        + " " + n(item.achievement()))
+                .collect(Collectors.joining("；"));
+        String projectAndExperience = (projects + " " + experience).trim();
+        List<DiagnosisEvidence> values = new ArrayList<>();
+        values.add(new DiagnosisEvidence("内容完整性", status(completeness, projectAndExperience),
+                "简历基础字段", evidenceExcerpt(String.join(" · ",
+                        n(resume.ownerName()), n(resume.targetRole()), n(resume.education()),
+                        n(resume.school()), n(resume.major())), "未填写完整"),
+                "基础信息、教育、技能和项目字段的综合完整度"));
+        values.add(new DiagnosisEvidence("成果量化", status(achievement, projectAndExperience),
+                "项目/实习原文", evidenceExcerpt(projectAndExperience, "未找到项目或实习结果描述"),
+                "需要有数字、规模、性能或业务结果支撑"));
+        values.add(new DiagnosisEvidence("技术深度", status(depth, projects),
+                "项目技术描述", evidenceExcerpt(projects, "未找到可验证的技术实现"),
+                "技能应能对应到具体项目动作和取舍"));
+        values.add(new DiagnosisEvidence("表达与ATS", status(expression, n(resume.selfEvaluation()) + " " + n(resume.rawText())),
+                "自我评价/简历原文", evidenceExcerpt(n(resume.selfEvaluation()) + " " + n(resume.rawText()), "未找到行动表达"),
+                "建议使用动作、技术、结果组成完整表达"));
+        values.add(new DiagnosisEvidence("教育基础与真实性", resume.educationVerified() ? "VERIFIED" : "INSUFFICIENT",
+                "学历材料", evidenceExcerpt(String.join(" · ", n(resume.school()), n(resume.education()),
+                        n(resume.major()), resume.educationVerified() ? "材料已核验" : "材料未核验"), "未填写学历信息"),
+                resume.educationVerified() ? "学历材料已完成核验" : "不能把未核验信息视为已确认事实"));
+        values.add(new DiagnosisEvidence("项目可信度", status(credibility, projectAndExperience),
+                "项目成果证据", evidenceExcerpt(projectAndExperience, "项目证据不足"),
+                "建议补充职责范围、技术难点和可复核结果"));
+        return List.copyOf(values);
+    }
+
+    private String status(int score, String evidence) {
+        if (evidence == null || evidence.isBlank() || score < 45) return "INSUFFICIENT";
+        if (score >= 75) return "VERIFIED";
+        return "PARTIAL";
+    }
+
+    private String confidenceLabel(List<DiagnosisEvidence> evidence) {
+        if (evidence == null || evidence.isEmpty()) return "低";
+        double score = evidence.stream().mapToDouble(item -> switch (item.status()) {
+            case "VERIFIED" -> 1.0;
+            case "PARTIAL" -> 0.5;
+            default -> 0.0;
+        }).average().orElse(0);
+        return score >= 0.75 ? "高" : score >= 0.4 ? "中" : "低";
+    }
+
+    private String evidenceExcerpt(String value, String fallback) {
+        String text = safeText(value, fallback).replaceAll("\s+", " ").trim();
+        return clip(text, 180);
+    }
+
+    private PreviousScore previousScore(Long userId, Long resumeId, Long jobId) {
+        List<DiagnosisReportEntity> rows = userId == null
+                ? repository.findAll().stream().filter(row -> Objects.equals(row.getResumeId(), resumeId)).toList()
+                : repository.findByUserIdAndResumeIdOrderByCreatedAtDesc(userId, resumeId);
+        for (DiagnosisReportEntity row : rows) {
+            DiagnosisReport previous = jsonCodec.read(row.getReportJson(), DiagnosisReport.class);
+            if (previous != null && Objects.equals(previous.jobId(), jobId)) {
+                return new PreviousScore(previous.overallScore(), null);
+            }
+        }
+        return new PreviousScore(null, null);
+    }
+
+    private record Rubric(String label, int completeness, int achievement, int depth,
+                          int expression, int education, int credibility) {}
+    private record PreviousScore(Integer previous, Integer delta) {}
 
     private int completeness(ResumeView resume) {
         int score = 30;

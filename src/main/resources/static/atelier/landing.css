@@ -111,3 +111,24 @@
 .auth-landing .skyline-floor{background:linear-gradient(170deg,#3c332c,#141b25 65%)}.auth-landing .skyline-floor i{background:#3b3530;border-color:#eec286;box-shadow:0 -3px 13px #ffb75d55,0 10px 20px #0008}
 .auth-landing .skyline-room-cards button{background:#fff9ed;border-color:#efdaba}.auth-landing .skyline-room-title span{color:#d9bd96}
 
+/* ???????????????????????????????? */
+@media (max-width: 680px) {
+  .auth-gate .auth-card[open] {
+    grid-template-columns: minmax(0, 1fr);
+    height: 100svh;
+    overflow: auto;
+  }
+  .auth-gate .auth-scene { display: none; }
+  .auth-gate .auth-content {
+    width: auto;
+    min-height: calc(100svh - 24px);
+    margin: 12px;
+    padding: 28px 22px;
+    border-radius: 16px;
+    overflow: visible;
+  }
+  .auth-gate[data-mode="register"] .auth-content {
+    padding: 28px 22px;
+  }
+}
+

@@ -28,8 +28,6 @@
 
 标准练习和压力练习都在左侧按简历与岗位、面试方式、项目线索顺序确认。右侧从准备到对话保留同一个摄影场景，标准练习在窗边圆桌，压力练习在里间卡座。
 
-面试类型沿用项目线索选项的暖白底和苔绿色选中状态。两种练习中的岗位面试蓝图使用暖白技能标签与深绿色文字。
-
 开始后左侧原地切换为对话。面试官在左，回答在右，点评收在对应回答下方。发送后先显示当前回答，收到实际响应后在同一气泡逐字显示新问题。提交失败把原文字还给输入框。历史可滚动回看，输入区留在底部，Enter 发送、Shift+Enter 换行，输入法组词期间不会误发。关闭动效或减弱动效时，新问题直接显示。逐字显示采用可调节奏，去掉循环和光标，让注意力留在当前问题上。[React Bits Text Type](https://reactbits.dev/text-animations/text-type) · [Aceternity Typewriter Effect](https://ui.aceternity.com/components/typewriter-effect)
 
 读取资料时左栏显示暖纸色占位，开始请求在原按钮提示状态，发送等待在对话末尾显示暖色呼吸点。对照 Aceternity 的状态加载器和 React Bits 的局部入场后，采用真实请求驱动的局部等待反馈，以及 0.16–0.24 秒的单条消息或左栏入场。右侧照片位置固定。等待动效最多呼吸四轮，之后保留静止提示。系统减弱动效或全局关闭动效时，提示保持可读。[Aceternity Multi Step Loader](https://ui.aceternity.com/components/multi-step-loader) · [React Bits Animated Content](https://reactbits.dev/animations/animated-content)
@@ -39,15 +37,7 @@
 - 窗边 “Photoreal cinematic 4:3 composition for the right-side photo pane of a desktop interview practice product. Original architecture, the same refined lakeside café after sunset. Keep the important subjects within central 80 percent to work with slight side cropping. Walnut, champagne brass, ivory linen, navy dusk, restrained amber highlights, warm true contact shadows. Architectural interiors editorial photography, natural 35mm perspective at seated eye level, sophisticated and quiet. No people, signs, text, lettering, laptop, display, graphics, UI, borders, or watermarks. Standard-practice window room. View diagonally across a round walnut table and a linen chair toward tall bronze framed windows with calm dark cobalt lake, distant hillside and pinpoints of gold rebuilt shoreline lights. One small true shaded brass table lamp to the right, porcelain coffee on a saucer, a blank ivory note card and a pen near the chair, space and blue reflections in the upper left. Composition includes enough tabletop and a visible lamp, a real inviting editorial photograph, avoid daytime glare or fantasy architecture.”
 - 里间 “Photoreal cinematic 4:3 composition for the right-side photo pane of a desktop interview practice product. Original architecture, the same refined lakeside café after sunset. Keep the important subjects within central 80 percent to work with slight side cropping. Walnut, champagne brass, ivory linen, navy dusk, restrained amber highlights, warm true contact shadows. Architectural interiors editorial photography, natural 35mm perspective at seated eye level, sophisticated and quiet. No people, signs, text, lettering, laptop, display, graphics, UI, borders, or watermarks. Private pressure-practice booth in the rear of the same café. Across a low dark walnut table, a gently curved caramel leather banquette integrated into walnut wall panels. Two naturally spaced seats, two small water glasses, a single brass lamp with cream shade and quiet soft glow, neatly arranged blank folded notes, a tall sliver of actual blue lakeside dusk through bronze mullions on the left. More intimate and focused than front room; open breathing room, visible dark blue and warm gold in balance, do not depict a bedroom, office conference room or tavern.”
 
-## 岗位观测轨道与横向结果 · 2026-12-02
-
-提交检索后，沿用 16 张城市地标信号卡、原来的斜圈大小和旋转节奏。收到结果后，按下节的时间线走完回正、旋转和 2400px 镜头推进。只在原推进结束后追加 0.42 秒，把卡片过渡到同一水平线，其后拖动、滚轮和方向键沿 X 轴浏览。减弱动效直接呈现结果。窄屏的浏览键与搜索入口分行排列。
-
-结果页显示当前页和总页数。点开页码可选相邻页、首页、末页，也可输入任意有效页码。换页期间留在当前横排。收到结果后，新页可见的卡面沿前后页方向错落抽出，落回各自的位置，总时长最多 0.28 秒。横排坐标、页码控件和星空保持稳定。减弱动效时直接显示结果。
-
-对照了 React Bits Card Swap 的单次移牌动作与 Aceternity Card Stack 的层叠节奏。翻页采用一次短促横向抽牌，用已有 GSAP 驱动可见卡面，延续同一排岗位卡的浏览顺序。[React Bits Card Swap](https://reactbits.dev/components/card-swap) · [Aceternity Card Stack](https://ui.aceternity.com/components/card-stack)
-
-## 深蓝暖金卡环与环内视角 · 2026-12-01
+## 深蓝暖金卡环与环内视角 · 当前版本 · 2026-12-01
 
 本节覆盖下方此前的平面星空、青蓝切角及悬停速览规则。用户最新选择恢复之前深蓝、暖金地标卡的感觉，明确删除悬停变大和周围虚化；仅修改网页前端，不处理后端。
 

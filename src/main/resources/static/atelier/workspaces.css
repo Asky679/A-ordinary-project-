@@ -693,3 +693,19 @@ body[data-route="workflow"] .work-masthead { background:#283e39 }
 
 .job-tools #job-agent[hidden]{display:none!important}
 
+
+
+/* 简历版本备份说明 */
+.version-intro{margin:0 0 18px;padding:14px 16px;border:1px solid var(--line,#dbe6e2);border-radius:12px;background:#f5faf7;color:#4d655f}
+.version-intro strong{display:block;margin-bottom:6px;color:#1f4b40;font-size:13px}
+.version-intro p{margin:5px 0 0;font-size:11px;line-height:1.65}
+.version-section-title{margin:22px 0 4px;color:#21483e;font-size:14px}
+#version-list>.muted{margin:0 0 10px;font-size:11px}
+#version-list .note p{margin-top:5px}
+#dialog label small{display:block;margin-top:3px;color:#82938e;font-size:10px;font-weight:400}
+#dialog .version-intro + form{margin-bottom:8px}
+
+
+.version-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.version-actions .danger{color:#a84740}
+@media(max-width:560px){.version-actions{width:100%;justify-content:flex-start}}

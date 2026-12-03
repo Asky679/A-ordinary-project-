@@ -38,15 +38,23 @@ public class QdrantClient {
     }
 
     public boolean collectionExists() {
-        try { return collectionInfo() != null; }
+        return collectionExists(collection());
+    }
+
+    public boolean collectionExists(String name) {
+        try { return get("/collections/" + name).path("result").isObject(); }
         catch (Exception ignored) { return false; }
     }
 
     public JsonNode collectionInfo() { return get("/collections/" + collection()).path("result"); }
 
     public long count() {
-        if (!collectionExists()) return 0;
-        try { return post("/collections/" + collection() + "/points/count", Map.of("exact", true)).path("result").path("count").asLong(0); }
+        return count(collection());
+    }
+
+    public long count(String name) {
+        if (!collectionExists(name)) return 0;
+        try { return post("/collections/" + name + "/points/count", Map.of("exact", true)).path("result").path("count").asLong(0); }
         catch (Exception exception) { log.warn("Qdrant count failed: {}", exception.getMessage()); return 0; }
     }
 

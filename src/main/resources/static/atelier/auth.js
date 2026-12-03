@@ -9,6 +9,7 @@ const errorBox = () => document.getElementById('auth-error');
 const userBox = () => document.getElementById('auth-user');
 const logoutButton = () => document.getElementById('logout');
 const demoAdminButton = () => document.getElementById('demo-admin');
+const systemStatusButton = () => document.getElementById('system-status');
 let onAuthenticated = null;
 let presentLanding;
 let currentUserValue = null;
@@ -35,6 +36,7 @@ function applyUser(user) {
   const logout = logoutButton();
   const demoToggle = document.getElementById('demo-toggle');
   const demoAdmin = demoAdminButton();
+  const systemStatus = systemStatusButton();
   currentUserValue = user;
   if (!user) {
     label.hidden = true;
@@ -42,6 +44,7 @@ function applyUser(user) {
     logout.hidden = true;
     demoToggle.hidden = true;
     if (demoAdmin) demoAdmin.hidden = true;
+    if (systemStatus) systemStatus.hidden = true;
     return;
   }
   label.hidden = false;
@@ -50,6 +53,148 @@ function applyUser(user) {
   demoToggle.hidden = user.role !== 'ADMIN';
   demoToggle.textContent = localStorage.getItem('careernav-show-demo-data') === 'true' ? '隐藏演示数据' : '显示演示数据';
   if (demoAdmin) demoAdmin.hidden = user.role !== 'ADMIN';
+  if (systemStatus) systemStatus.hidden = user.role !== 'ADMIN';
+}
+
+function statusTone(value) {
+  if (value === 'UP') return 'up';
+  if (value === 'DEGRADED') return 'warn';
+  return 'down';
+}
+
+const accountRoleLabels = { ADMIN: '管理员', STUDENT: '学生', DEMO: '演示账号' };
+
+function accountRole(role) {
+  return accountRoleLabels[role] || role || '未知角色';
+}
+
+function accountTime(value) {
+  if (!value) return '从未登录';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('zh-CN', { hour12:false });
+}
+
+function accountCard(account) {
+  const name = account.displayName || account.username || '未命名账号';
+  const text = [name, account.username, account.email, account.role].filter(Boolean).join(' ').toLowerCase();
+  const enabled = account.enabled !== false;
+  return `<article class="system-account-card" data-account-role="${esc(account.role || '')}" data-account-text="${esc(text)}">
+    <div class="system-account-head"><div class="system-account-identity"><strong>${esc(name)}</strong><span>@${esc(account.username || '')}</span><small>${esc(account.email || '未填写邮箱')}</small></div><span class="system-role-chip" data-role="${esc(account.role || '')}">${esc(accountRole(account.role))}</span></div>
+    <div class="system-account-metrics">
+      <span><b>${Number(account.resumes || 0)}</b>简历</span>
+      <span><b>${Number(account.interviews || 0)}</b>面试</span>
+      <span><b>${Number(account.diagnoses || 0)}</b>诊断</span>
+      <span><b>${Number(account.stories || 0)}</b>故事</span>
+    </div>
+    <div class="system-account-meta"><span class="system-account-status" data-enabled="${enabled}">${enabled ? '账号正常' : '账号停用'}</span><span>最近登录：${esc(accountTime(account.lastLoginAt))}</span><small>账号 ID：${esc(account.id || '—')} · 创建于 ${esc(accountTime(account.createdAt))}</small></div>
+  </article>`;
+}
+
+function serviceCard(item) {
+  const value = item || {};
+  return `<article class="system-service" data-status="${statusTone(value.status)}">
+    <div class="system-service-head"><span class="system-dot" aria-hidden="true"></span><strong>${esc(value.name || '服务')}</strong><span>${esc(value.status || 'UNKNOWN')}</span></div>
+    <p>${esc(value.detail || '暂无状态')}</p>
+    <small>${value.latencyMs == null ? '' : esc(value.latencyMs) + ' ms'}</small>
+  </article>`;
+}
+
+async function openSystemStatus() {
+  const panel = showDialog('系统运行总览', `
+    <div id="system-overview-panel" class="system-overview-panel">
+      <div class="system-overview-toolbar"><p class="muted">管理员实时总览，每 30 秒自动刷新。单一下游服务异常不会阻断整个总览。</p><button class="quiet" type="button" data-system-refresh>立即刷新</button></div>
+      <div class="system-overview-body">正在检查系统状态…</div>
+      <p class="system-overview-updated"></p>
+    </div>`);
+  const body = panel.querySelector('.system-overview-body');
+  const updated = panel.querySelector('.system-overview-updated');
+  const refresh = panel.querySelector('[data-system-refresh]');
+  let timer;
+  let controller;
+
+  async function load() {
+    controller?.abort();
+    controller = new AbortController();
+    refresh.disabled = true;
+    try {
+      const overview = await request('/admin/system-overview', { signal: controller.signal });
+      const data = overview.data || {};
+      const kinds = overview.dataKinds || {};
+      const warnings = overview.warnings || [];
+      const accounts = overview.accounts || [];
+      const stats = [
+        ['用户', data.users || 0], ['真实学生', data.students || 0], ['演示账号', data.demo_users || 0],
+        ['岗位', data.jobs_total || 0], ['有效岗位', data.jobs_active || 0], ['简历', data.resumes || 0],
+        ['面试', data.interviews || 0], ['已完成面试', data.interviews_completed || 0],
+        ['进行中面试', data.interviews_in_progress || 0], ['诊断报告', data.diagnoses || 0],
+        ['成长故事', data.stories || 0], ['Agent 状态快照', data.agent_states || 0]
+      ];
+      body.innerHTML = `
+        <section class="system-hero" data-status="${statusTone(overview.overallStatus)}">
+          <div><p>ADMIN OBSERVABILITY</p><h3>系统运行总览</h3><span>${esc(overview.overallStatus || 'UNKNOWN')}</span></div>
+          <dl><div><dt>主应用版本</dt><dd>${esc(overview.app?.version || '—')}</dd></div><div><dt>运行时长</dt><dd>${esc(overview.app?.uptime || '—')}</dd></div><div><dt>Java</dt><dd>${esc(overview.app?.javaVersion || '—')}</dd></div></dl>
+        </section>
+        <section class="system-services" aria-label="依赖服务状态">
+          ${[overview.database, overview.agent, overview.qdrant, overview.jobEmbedding, overview.interviewEmbedding].map(serviceCard).join('')}
+        </section>
+        <section class="system-data-card">
+          <div class="system-section-heading"><h3>数据库与业务数据</h3><span>${esc(overview.database?.version || '')} · ${esc(overview.database?.sizeMB || 0)} MB</span></div>
+          <dl class="system-data-grid">${stats.map(([name,value])=>`<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        </section>
+        <section class="system-data-card">
+          <div class="system-section-heading"><h3>数据分区</h3><span>REAL / DEMO / LEGACY</span></div>
+          <div class="system-kind-bars">${['REAL','DEMO','LEGACY'].map(kind=>{
+            const total = Object.values(kinds).reduce((sum,value)=>sum+Number(value||0),0) || 1;
+            const value = Number(kinds[kind] || 0);
+            const percent = Math.round(value * 100 / total);
+            return `<div><span><b>${kind}</b><strong>${value}</strong></span><i><em style="width:${percent}%"></em></i><small>${percent}%</small></div>`;
+          }).join('')}</div>
+        </section>
+        <section class="system-data-card system-accounts-card">
+          <div class="system-section-heading"><h3>账号明细</h3><span data-account-count></span></div>
+          <div class="system-account-toolbar">
+            <label>查找账号<input type="search" data-account-search placeholder="姓名、用户名或邮箱"></label>
+            <label>角色<select data-account-role><option value="">全部角色</option><option value="ADMIN">管理员</option><option value="STUDENT">学生</option><option value="DEMO">演示账号</option></select></label>
+          </div>
+          <div class="system-account-grid">${accounts.length ? accounts.map(accountCard).join('') : '<p class="muted">暂无账号。</p>'}</div>
+        </section>
+                ${warnings.length ? `<section class="system-warnings"><h3>需要注意</h3><ul>${warnings.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>` : ''}
+      `;
+      const accountSearch = body.querySelector('[data-account-search]');
+      const accountRoleFilter = body.querySelector('[data-account-role]');
+      const accountCards = [...body.querySelectorAll('.system-account-card')];
+      const accountCount = body.querySelector('[data-account-count]');
+      const filterAccounts = () => {
+        const query = accountSearch?.value.trim().toLowerCase() || '';
+        const role = accountRoleFilter?.value || '';
+        let visible = 0;
+        for (const card of accountCards) {
+          const show = (!query || card.dataset.accountText.includes(query)) && (!role || card.dataset.accountRole === role);
+          card.hidden = !show;
+          if (show) visible++;
+        }
+        if (accountCount) accountCount.textContent = `显示 ${visible} / ${accountCards.length} 个账号`;
+      };
+      accountSearch?.addEventListener('input', filterAccounts);
+      accountRoleFilter?.addEventListener('change', filterAccounts);
+      filterAccounts();
+
+      updated.textContent = '最近刷新：' + new Date(overview.generatedAt).toLocaleString('zh-CN');
+    } catch (cause) {
+      if (cause.name !== 'AbortError') body.innerHTML = `<p class="system-load-error">${esc(cause.message)}</p>`;
+    } finally {
+      refresh.disabled = false;
+    }
+  }
+
+  refresh.addEventListener('click', load);
+  const dialog = document.getElementById('dialog');
+  dialog.addEventListener('close', () => {
+    clearInterval(timer);
+    controller?.abort();
+  }, { once: true });
+  await load();
+  timer = setInterval(load, 30000);
 }
 
 async function openDemoAdmin() {
@@ -253,6 +398,7 @@ export async function initAuth(authenticatedCallback, landingCallback) {
     });
   }));
   demoAdminButton()?.addEventListener('click', openDemoAdmin);
+  systemStatusButton()?.addEventListener('click', openSystemStatus);
   document.getElementById('demo-toggle').addEventListener('click', () => {
     const showing = localStorage.getItem('careernav-show-demo-data') === 'true';
     localStorage.setItem('careernav-show-demo-data', String(!showing));

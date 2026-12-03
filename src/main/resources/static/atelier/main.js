@@ -2,11 +2,11 @@ import { $, routes, error } from './ui.js';
 import { cover, workHeader } from './spaces.js?v=city-flow-1';
 import { city } from './city.js?v=scene-arrival-1';
 import { showHarborView, stopHarborMotion } from './harbor-motion.js';
-import { studio } from './studio.js?v=scan-import-1';
-import { jobs } from './jobs.js?v=page-deal-1';
-import { interview, growth } from './practice.js?v=type-reply-1';
+import { studio } from './studio.js?v=pdf-auth-1';
+import { jobs } from './jobs.js?v=live-data-1';
+import { interview, growth } from './practice.js?v=story-memory-1';
 import { project } from './project.js?v=source-preview-1';
-import { initAuth, currentUser } from './auth.js';
+import { initAuth, currentUser } from './auth.js?v=admin-accounts-1';
 import { closeSceneLoader, waitForScene } from './scene-loader.js';
 import './interaction.js?v=room-feedback-1';
 

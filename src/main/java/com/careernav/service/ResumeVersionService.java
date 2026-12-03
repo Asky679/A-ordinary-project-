@@ -93,6 +93,12 @@ public class ResumeVersionService {
         return resumeService.applyWithoutLockCheck(resumeId, snapshot);
     }
 
+    @Transactional
+    public void delete(Long resumeId, Long versionId) {
+        ResumeVersionEntity version = find(resumeId, versionId);
+        versions.delete(version);
+    }
+
     @Transactional(readOnly = true)
     public ResumeVersionCompare compare(Long resumeId, Long leftId, Long rightId) {
         ResumeVersionView left = get(resumeId, leftId);

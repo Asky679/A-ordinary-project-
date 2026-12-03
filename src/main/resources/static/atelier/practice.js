@@ -770,6 +770,7 @@ function renderInterviewSummary(chat, session, signal, onUpdate, moveFocus) {
   const latestPrompt = messages.at(-1)?.role === 'assistant' ? messages.at(-1).content : '';
   const savedAnswers = messages.filter(message=>message.role==='user');
   const verified = (session.skillEvidence || []).find(skill=>skill.verified && skill.evidence?.length);
+  const usedStoryCount = (session.usedStoryIds || []).length;
   const earlier = previousQuestions(session);
   chat.innerHTML = `<header class="interview-round">
       <div><p class="session-mode">${esc(mode)} · ${esc(session.difficulty)}</p><h2>${esc(session.jobTitle)}</h2></div>
@@ -785,7 +786,7 @@ function renderInterviewSummary(chat, session, signal, onUpdate, moveFocus) {
     ${latestFeedback ? `<details class="interview-feedback" open>
       <summary>最后一轮反馈</summary><p class="pre-line">${esc(latestFeedback)}</p>
     </details>` : ''}
-    <section class="interview-finish-sheet"><h3>这次留下的成果</h3><p>${verified ? esc(verified.skill+' · '+verified.evidence[0]) : '已保存 '+savedAnswers.length+' 次回答，可在成长记录中继续回看。'}</p><h3>下一次可以练什么</h3><p>${esc(latestFeedback || '回看本场回答，选一个需要补充具体过程或结果的问题再练一次。')}</p></section>
+    <section class="interview-finish-sheet"><h3>这次留下的成果</h3><p>${verified ? esc(verified.skill+' · '+verified.evidence[0]) : '已保存 '+savedAnswers.length+' 次回答，可在成长记录中继续回看。'}</p>${usedStoryCount ? '<p>本场实际引用了 '+usedStoryCount+' 条跨场次故事记忆。</p>' : ''}<h3>下一次可以练什么</h3><p>${esc(latestFeedback || '回看本场回答，选一个需要补充具体过程或结果的问题再练一次。')}</p></section>
     <section class="interview-diagnosis"><button class="quiet" id="diagnose-session" type="button">查看本场简历诊断</button><div class="diagnosis-inline" aria-live="polite"></div></section>
     ${earlier.length ? `<details class="interview-past">
       <summary>查看之前的问答</summary>
@@ -1106,9 +1107,15 @@ function comparePractice(target, sessions, first, onBack) {
 }
 
 export function renderReport(target, report){
+  const evidence = report.evidence || [];
+  const evidenceLabel = status => status === 'VERIFIED' ? '有证据' : status === 'PARTIAL' ? '证据不完整' : '待确认';
+  const delta = report.scoreDelta == null ? '' : report.scoreDelta > 0 ? `较上次 +${report.scoreDelta}` : report.scoreDelta < 0 ? `较上次 ${report.scoreDelta}` : '与上次持平';
   target.innerHTML = `<header class="diagnosis-heading">
-    <div><p class="record-type">简历诊断</p><h2 tabindex="-1">${esc(report.targetRole)}</h2></div>
-    ${report.overallScore==null?'':`<p class="diagnosis-score" style="--score-progress:${Math.min(100,Math.max(0,Number(report.overallScore)||0))}%" aria-label="综合评分 ${esc(report.overallScore)}，满分 100"><strong>${esc(report.overallScore)}</strong><span>/ 100</span></p>`}
+    <div><p class="record-type">简历诊断</p><h2 tabindex="-1">${esc(report.targetRole)}</h2>
+      ${report.rubricLabel ? `<p class="diagnosis-rubric">${esc(report.rubricLabel)}</p>` : ''}
+      ${report.confidence ? `<p class="diagnosis-confidence">证据可信度：${esc(report.confidence)}</p>` : ''}
+    </div>
+    ${report.overallScore==null?'':`<div class="diagnosis-score-wrap"><p class="diagnosis-score" style="--score-progress:${Math.min(100,Math.max(0,Number(report.overallScore)||0))}%" aria-label="综合评分 ${esc(report.overallScore)}，满分 100"><strong>${esc(report.overallScore)}</strong><span>/ 100</span></p>${delta?`<small class="diagnosis-delta">${esc(delta)}</small>`:''}</div>`}
     </header>
     <div class="diagnosis-layout"><div class="diagnosis-advice">
     ${report.suggestions?.length ? `<section class="report-actions"><h3>下一步怎么改</h3>
@@ -1122,6 +1129,13 @@ export function renderReport(target, report){
     </section>` : ''}
     ${report.strengths?.length ? `<details class="disclosure"><summary>这次已经做好的地方</summary><ul class="report-strengths">${report.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></details>` : ''}
     </div><aside class="diagnosis-evidence" aria-label="诊断依据与学习路线">
+    ${evidence.length ? `<section class="diagnosis-proof"><div class="diagnosis-proof-heading"><h3>证据与待确认</h3><span>共 ${evidence.length} 个维度</span></div>
+      <div class="diagnosis-proof-list">${evidence.map(item=>`<article class="diagnosis-proof-item" data-status="${esc(item.status)}">
+        <div><strong>${esc(item.dimension)}</strong><span>${esc(evidenceLabel(item.status))}</span></div>
+        <p>${esc(item.excerpt || '当前简历没有找到可引用原文')}</p>
+        <small>${esc(item.source || '简历')} · ${esc(item.detail || '')}</small>
+      </article>`).join('')}</div>
+    </section>` : ''}
     <details class="disclosure report-details"${target.id==='growth-report' && report.dimensions?.length?' open':''}><summary>诊断依据与评分</summary>
       <p>${report.summary ? esc(report.summary) : `本次简历诊断 · ${esc(report.overallScore)} 分`}</p>
       ${(report.dimensions || []).map(item=>`<div class="metric"><span>${esc(item.name)}</span><meter aria-label="${esc(item.name)}" min="0" max="100" value="${Number(item.score)||0}"></meter><strong>${esc(item.score)}</strong><small>${esc(item.comment)}</small></div>`).join('')}

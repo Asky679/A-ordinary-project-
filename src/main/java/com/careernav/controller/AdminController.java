@@ -1,6 +1,7 @@
 package com.careernav.controller;
 
 import com.careernav.common.ApiResponse;
+import com.careernav.service.AdminSystemOverviewService;
 import com.careernav.service.AuthService;
 import com.careernav.service.DemoDataService;
 import jakarta.validation.Valid;
@@ -17,10 +18,13 @@ import java.util.Map;
 public class AdminController {
     private final AuthService service;
     private final DemoDataService demoData;
+    private final AdminSystemOverviewService systemOverview;
 
-    public AdminController(AuthService service, DemoDataService demoData) {
+    public AdminController(AuthService service, DemoDataService demoData,
+                           AdminSystemOverviewService systemOverview) {
         this.service = service;
         this.demoData = demoData;
+        this.systemOverview = systemOverview;
     }
 
     @GetMapping("/users")
@@ -28,6 +32,9 @@ public class AdminController {
 
     @GetMapping("/stats")
     public ApiResponse<Map<String, Object>> stats() { return ApiResponse.ok(service.adminStats()); }
+
+    @GetMapping("/system-overview")
+    public ApiResponse<Map<String, Object>> systemOverview() { return ApiResponse.ok(systemOverview.overview()); }
 
     @GetMapping("/demo-data/stats")
     public ApiResponse<Map<String, Object>> demoStats() { return ApiResponse.ok(demoData.stats()); }

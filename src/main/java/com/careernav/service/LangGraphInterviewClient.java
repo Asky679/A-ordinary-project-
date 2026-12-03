@@ -56,6 +56,21 @@ public class LangGraphInterviewClient {
         }
     }
 
+    /** Full health payload for the administrator overview without exposing secrets. */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> health() {
+        if (!enabled) {
+            return Map.of("status", "disabled", "mode", "DISABLED");
+        }
+        try {
+            JsonNode response = get("/health");
+            return objectMapper.convertValue(response, Map.class);
+        } catch (Exception exception) {
+            log.warn("LangGraph agent health failed: {}", exception.getMessage());
+            return Map.of("status", "down", "error", exception.getMessage());
+        }
+    }
+
     public AgentTurn start(Long sessionId, ResumeView resume, JobView job, String difficulty,
                             String interviewMode, InterviewProjectEvidence projectEvidence,
                             JobInterviewBlueprint jobBlueprint, List<CandidateStoryView> storyBank) {
@@ -69,7 +84,7 @@ public class LangGraphInterviewClient {
             body.put("interviewMode", interviewMode);
             body.put("projectEvidence", projectEvidence);
             body.put("jobBlueprint", jobBlueprint);
-            body.put("storyBank", storyBank == null ? List.of() : storyBank);
+            body.put("storyBank", storyBank == null ? List.of() : storyBank.stream().map(this::storyContext).toList());
             return parse(post("/v1/interviews/start", body));
         } catch (Exception exception) {
             log.warn("LangGraph start failed: {}", exception.getMessage());
@@ -107,6 +122,30 @@ public class LangGraphInterviewClient {
             log.warn("LangGraph undo failed: {}", exception.getMessage());
             return false;
         }
+    }
+
+    private Map<String, Object> storyContext(CandidateStoryView story) {
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("id", story.id());
+        context.put("title", clip(story.title(), 120));
+        context.put("projectName", clip(story.projectName(), 160));
+        context.put("interviewMode", story.interviewMode());
+        context.put("situation", clip(story.situation(), 500));
+        context.put("task", clip(story.task(), 500));
+        context.put("action", clip(story.action(), 1000));
+        context.put("result", clip(story.result(), 500));
+        context.put("reflection", clip(story.reflection(), 500));
+        context.put("competencies", story.competencies());
+        context.put("evidence", clip(story.evidence(), 600));
+        context.put("confidence", story.confidence());
+        context.put("usageCount", story.usageCount());
+        context.put("sourceSessionIds", story.sourceSessionIds());
+        List<String> gaps = new ArrayList<>();
+        if (story.result() == null || story.result().isBlank()) gaps.add("结果");
+        if (story.action() == null || story.action().isBlank()) gaps.add("个人行动");
+        if (story.reflection() == null || story.reflection().isBlank()) gaps.add("反思");
+        context.put("memoryGaps", gaps);
+        return context;
     }
 
     private Map<String, Object> resumeContext(ResumeView resume) {
@@ -148,6 +187,8 @@ public class LangGraphInterviewClient {
         response.path("memory").forEach(item -> memory.add(item.asText()));
         List<String> route = new ArrayList<>();
         response.path("route").forEach(item -> route.add(item.asText()));
+        List<Long> usedStoryIds = new ArrayList<>();
+        response.path("usedStoryIds").forEach(item -> usedStoryIds.add(item.asLong(0)));
         return new AgentTurn(
                 response.path("question").asText(""),
                 response.path("score").isNumber() ? response.path("score").asInt() : null,
@@ -158,8 +199,14 @@ public class LangGraphInterviewClient {
                 response.path("stage").asText(""),
                 tools,
                 memory,
-                route
+                route,
+                usedStoryIds
         );
+    }
+
+    private String clip(String value, int max) {
+        if (value == null) return "";
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private JsonNode get(String path) throws Exception {
@@ -186,5 +233,5 @@ public class LangGraphInterviewClient {
 
     public record AgentTurn(String question, Integer score, String feedback, boolean done,
                             int round, int targetRounds, String stage, List<String> toolCalls,
-                            List<String> memory, List<String> route) {}
+                            List<String> memory, List<String> route, List<Long> usedStoryIds) {}
 }

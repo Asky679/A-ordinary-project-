@@ -268,7 +268,7 @@ public final class ApiModels {
                                 List<InterviewMessage> messages,
                                 List<InterviewSkillEvidence> skillEvidence,
                                 InterviewProjectEvidence projectEvidence,
-                                JobInterviewBlueprint jobBlueprint, String dataKind,
+                                JobInterviewBlueprint jobBlueprint, List<Long> usedStoryIds, String dataKind,
                                 LocalDateTime startedAt, LocalDateTime updatedAt, LocalDateTime deletedAt) {}
     /** 跨场次候选人故事库中的 STAR+R 故事。 */
     public record CandidateStoryView(Long id, Long resumeId, Long jobId, Long sourceSessionId,
@@ -281,6 +281,10 @@ public final class ApiModels {
     public record DiagnosisRequest(Long resumeId, Long jobId) {}
 
     public record DiagnosisDimension(String name, int score, int weight, String comment) {}
+
+    /** 每个评分维度对应的简历证据；INSUFFICIENT 表示当前材料无法证明该结论。 */
+    public record DiagnosisEvidence(String dimension, String status, String source,
+                                    String excerpt, String detail) {}
 
     public record DiagnosisSuggestion(String priority, String category, String issue,
                                       String action, String example) {}
@@ -297,7 +301,9 @@ public final class ApiModels {
                                   LearningPath learningPlan,
                                   String jobMatchSource, Integer ruleMatchScore, Integer agentMatchScore,
                                   List<MatchBreakdown> agentMatchBreakdown,
-                                  LocalDateTime resumeUpdatedAt, LocalDateTime createdAt, String dataKind) {}
+                                  LocalDateTime resumeUpdatedAt, LocalDateTime createdAt, String dataKind,
+                                  String rubricLabel, List<DiagnosisEvidence> evidence,
+                                  Integer previousOverallScore, Integer scoreDelta, String confidence) {}
 
     public record LearningPathRequest(@NotNull(message = "请选择简历") Long resumeId,
                                       String targetRole) {}

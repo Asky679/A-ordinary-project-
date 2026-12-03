@@ -502,3 +502,24 @@ body[data-route="jobs"] .atlas-card {
   .job-option:hover,body[data-route="jobs"] .atlas-card:hover { translate: none; transform: none }
   .atlas-card:hover .atlas-art { scale: none }
 }
+
+
+/* 诊断口径、证据状态和分数变化 */
+.diagnosis-rubric,.diagnosis-confidence{margin:5px 0 0;font-size:10px;color:#6d817b}
+.diagnosis-rubric{display:inline-flex;padding:3px 8px;border:1px solid #cbdcd5;border-radius:999px;background:#f3f9f6;color:#315c50;font-weight:650}
+.diagnosis-score-wrap{display:grid;justify-items:end;gap:4px}
+.diagnosis-delta{color:#557066;font-size:10px;font-weight:650}
+.diagnosis-proof{margin:0 0 14px;padding:13px;border:1px solid #d8e5df;border-radius:13px;background:#f7fbf9}
+.diagnosis-proof-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}
+.diagnosis-proof-heading h3{margin:0;font-size:13px;color:#244c41}
+.diagnosis-proof-heading span{font-size:9px;color:#7b918a}
+.diagnosis-proof-list{display:grid;gap:7px}
+.diagnosis-proof-item{padding:9px 10px;border:1px solid #dfe9e5;border-radius:10px;background:#fff}
+.diagnosis-proof-item>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.diagnosis-proof-item strong{font-size:11px;color:#28483f}
+.diagnosis-proof-item>div span{padding:2px 6px;border-radius:999px;background:#f3e6c9;color:#87661f;font-size:8px;font-weight:750}
+.diagnosis-proof-item[data-status="VERIFIED"]>div span{background:#dff3e8;color:#276c50}
+.diagnosis-proof-item[data-status="INSUFFICIENT"]>div span{background:#f7e0dd;color:#9b4239}
+.diagnosis-proof-item p{margin:7px 0 4px;color:#4b625b;font-size:10px;line-height:1.65;overflow-wrap:anywhere}
+.diagnosis-proof-item small{color:#81938d;font-size:8.5px;line-height:1.5}
+@media(max-width:620px){.diagnosis-score-wrap{justify-items:start}.diagnosis-proof{margin-top:12px}}

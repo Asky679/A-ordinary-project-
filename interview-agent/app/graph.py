@@ -26,6 +26,7 @@ from .tools import (
     evaluate_candidate_answer,
     read_session_context,
     save_interview_memory,
+    mark_story_used,
     search_interview_questions_qdrant,
     search_real_interview_patterns,
     search_question_bank,
@@ -84,7 +85,7 @@ SYSTEM_PROMPT = """
 11. difficulty 可能形如“初级 · 标准”“中级 · 标准”“高级 · 压力”“架构师 · 标准”。级别决定问题深度：初级重点问个人实现、基础正确性、测试、调试、沟通和边界意识；中级重点问模块责任、接口数据、异常与取舍；高级重点问可靠性、复杂故障和演进；架构师重点问系统边界、治理、成本、风险和长期演进。
 12. 初级模式必须像真实面试官一样先问事实再追问：一次只问一个主要问题，优先使用“你在项目里具体做了什么”“输入输出是什么”“如果参数为空/重复提交/超时会怎样”“你怎么测试/定位”“哪部分不是你做的”。真实初级面试也常用短基础题快问（定义、区别、项目里怎么用），答完后必须回到项目证据；不要把基础题追问成完整架构设计。除非岗位JD明确要求，否则不要默认问大规模高并发、异地多活、组织级治理或从零设计分布式事务。
 13. 生成初级问题前优先调用 get_junior_interview_reference 和 search_real_interview_patterns；技术阶段可补充 Qdrant 题库；行为和 HR 阶段优先使用真实经历问题。
-14. story_bank 是候选人在之前面试中讲过的真实故事，只作为记忆和追问线索，不能视为已经验证的事实。行为或项目问题中如果候选人重复使用同一个故事，要明确提醒换一个例子；如果旧故事缺少结果、个人行动或反思，优先追问补齐。
+14. story_bank 是候选人在之前面试中讲过的真实故事，只作为记忆和追问线索，不能视为已经验证的事实。只使用与本轮 stage 和岗位问题相关的故事；本场已使用的故事不得再次使用。引用某条故事前必须调用 mark_story_used，并把该故事 id 写入 usedStoryIds。如果候选人重复使用同一个故事，要明确提醒换一个例子；如果旧故事缺少结果、个人行动或反思，优先追问补齐。
 15. 最终只返回合法 JSON，不要 Markdown，不要额外解释。
 
 返回格式：
@@ -95,6 +96,7 @@ SYSTEM_PROMPT = """
   "stage": "必须等于本轮 next_stage；结束时填 finish",
   "done": false,
   "memory": ["需要长期记住的候选人薄弱点或事实"],
+  "usedStoryIds": [本问实际引用的故事 id，没有则为空数组],
   "reasoning_summary": "简要说明你为什么选择这个维度和问题，不要暴露逐步推理链"
 }
 """
@@ -307,8 +309,12 @@ def _stage_question(stage_index: int, context: dict[str, Any]) -> str:
     if stage in technical_by_stage:
         return technical_by_stage[stage]
 
-    story_bank = context.get("story_bank") or []
-    recent_story_title = str((story_bank[0] or {}).get("title") or "").strip() if story_bank else ""
+    used_story_ids = set(context.get("used_story_ids") or [])
+    available_stories = [
+        story for story in (context.get("story_bank") or [])
+        if int(story.get("id") or 0) not in used_story_ids
+    ]
+    recent_story_title = str((available_stories[0] or {}).get("title") or "").strip() if available_stories else ""
     behavior_questions = {
         "求职动机": f"你为什么选择“{title}”这个方向？结合你目前的技术积累，说明这个岗位最吸引你的一点，以及你希望入职后前六个月学到什么。",
         "个人背景": f"请用两分钟介绍你的技术方向和一个与“{title}”最相关的项目，重点说明你具体负责什么、做出了什么结果。",
@@ -328,6 +334,63 @@ def _stage_question(stage_index: int, context: dict[str, Any]) -> str:
     if recent_story_title and stage in {"团队协作", "冲突处理", "失败与学习", "压力与优先级"}:
         question += f" 你在之前的面试中讲过“{recent_story_title}”，如果这次是同一件事，请换一个不同的例子。"
     return question
+
+def _normalize_story_ids(value: Any) -> list[int]:
+    result: list[int] = []
+    if not isinstance(value, (list, tuple, set)):
+        return result
+    for item in value:
+        try:
+            story_id = int(item)
+        except (TypeError, ValueError):
+            continue
+        if story_id > 0 and story_id not in result:
+            result.append(story_id)
+    return result
+
+
+def _infer_used_story_ids(context: dict[str, Any], question: str) -> list[int]:
+    text = (question or "").strip()
+    if not text or not re.search(r"之前|上次|提到|讲过|沿用|重复|同一个", text):
+        return []
+    lowered = text.lower()
+    used: list[int] = []
+    for story in (context.get("story_bank") or [])[:5]:
+        try:
+            story_id = int(story.get("id") or 0)
+        except (TypeError, ValueError):
+            continue
+        if story_id <= 0:
+            continue
+        title = str(story.get("title") or "").strip()
+        project = str(story.get("projectName") or "").strip()
+        marked = bool(title and title in text)
+        if not marked and project:
+            if project in text or project.lower() in lowered:
+                marked = True
+            for token in re.findall(r"[A-Za-z][A-Za-z0-9+#._-]{3,}", project):
+                if token.lower() in lowered:
+                    marked = True
+                    break
+        if marked:
+            used.append(story_id)
+    return used
+
+
+def _accept_story_usage(context: dict[str, Any], question: str, parsed: dict[str, Any],
+                        used_before: set[int]) -> tuple[list[int], bool]:
+    stories = context.get("story_bank") or []
+    valid_ids = {int(story.get("id") or 0) for story in stories if isinstance(story, dict)}
+    tool_added = set(context.get("used_story_ids") or []) - used_before
+    reported = set(_normalize_story_ids(parsed.get("usedStoryIds")))
+    inferred = set(_infer_used_story_ids(context, question))
+    repeated = any(story_id in used_before for story_id in (reported | inferred))
+    accepted: list[int] = []
+    for story_id in list(tool_added) + list(reported) + list(inferred):
+        if story_id in valid_ids and story_id not in used_before and story_id not in accepted:
+            accepted.append(story_id)
+    context["used_story_ids"] = list(dict.fromkeys(list(used_before) + accepted))
+    return accepted, repeated
 
 class InterviewAgent:
     def __init__(self) -> None:
@@ -399,6 +462,7 @@ class InterviewAgent:
             "memory": [],
             "history": [],
             "undo_stack": [],
+            "used_story_ids": [],
         })
         if self.agent is not None:
             prompt = (
@@ -411,14 +475,16 @@ class InterviewAgent:
                 f"本场唯一允许讨论的项目是：{evidence.get('projectName') or '证据卡项目'}。"
                 f"本场结构化项目证据是：{json.dumps(evidence.get('evidenceDetails') or {}, ensure_ascii=False)}。"
                 f"本场 JD 面试蓝图：{json.dumps(job_blueprint or {}, ensure_ascii=False)}。"
-                f"候选人跨场次故事库：{json.dumps((story_bank or [])[:8], ensure_ascii=False)}。"
+                f"候选人跨场次故事库：{json.dumps((story_bank or [])[:5], ensure_ascii=False)}。"
                 f"本场 difficulty 原值：{difficulty or '标准'}。"
                 f"本场目标级别与提问要求：{_level_guidance(difficulty)}。"
+                f"本场已使用故事 id：{json.dumps([], ensure_ascii=False)}。"
                 "如果本场是初级，请先调用 get_junior_interview_reference，读取岗位方向级问题，再读取会话上下文、岗位要求和结构化项目证据卡。"
                 "只提出 next_stage 对应的问题，stage 字段必须填写 next_stage。"
                 "adaptive_route=true 时不要按固定八轮顺序出题；required_stages 只定义底线，具体顺序由后续回答证据决定。"
                 "如果 next_stage 不是项目或技术维度，不要强行加入技术细节；如果是项目维度，应引用项目名称和证据卡事实。"
                 "项目可能是企业保密项目，禁止要求源码、ZIP、公司内部数据或客户信息。"
+                "只能引用与当前 next_stage 相关的故事；引用任何故事前先调用 mark_story_used，并在 usedStoryIds 中列出。没有引用旧故事时 usedStoryIds 必须返回空数组。"
                 "必须调用工具后再给出 JSON。"
             )
             result = self._invoke_llm(session_id, prompt, phase="start")
@@ -504,6 +570,8 @@ class InterviewAgent:
                 f"候选人第 {current_round} 轮回答如下：\n<<<{answer}>>>\n"
                 f"本场面试类型：{_normalize_mode(context.get('interview_mode'))}。"
                 f"本场 difficulty：{context.get('difficulty', '标准')}。"
+                f"本场可用故事库：{json.dumps((context.get('story_bank') or [])[:5], ensure_ascii=False)}。"
+                f"本场已使用故事 id：{json.dumps(context.get('used_story_ids') or [], ensure_ascii=False)}。"
                 f"本轮已问维度：{current_stage}。下一轮 next_stage：{next_stage}。"
                 f"本次自适应选择原因：{context.get('route_reason', '')}。"
                 f"已经访问维度：{json.dumps(context.get('visited_stages') or [], ensure_ascii=False)}。"
@@ -511,6 +579,7 @@ class InterviewAgent:
                 "评分必须符合本轮维度：技术/项目维度看正确性和证据；行为/HR维度看真实经历、行动、沟通、反思和结果。"
                 "下一问必须严格围绕 next_stage；如果是 finish，question 返回空字符串。"
                 "已经访问过的维度不能重复；本题优先使用当前岗位方向的方向级问法。"
+                "不得在 usedStoryIds 中重复返回本场已经使用过的故事；如需引用旧故事，先调用 mark_story_used。"
             )
             return self._invoke_llm(session_id, prompt, phase="answer")
         return self._rule_answer(session_id, answer)
@@ -543,6 +612,7 @@ class InterviewAgent:
         }
 
     def _invoke_llm(self, session_id: str, prompt: str, phase: str) -> dict[str, Any]:
+        used_before = set(get_context(session_id).get("used_story_ids") or [])
         try:
             result = self.agent.invoke(
                 {"messages": [HumanMessage(content=prompt)]},
@@ -621,6 +691,11 @@ class InterviewAgent:
                 route.append(expected_stage)
             if expected_stage not in visited:
                 visited.append(expected_stage)
+        accepted_story_ids, repeated_story = _accept_story_usage(context, question, parsed, used_before)
+        if repeated_story:
+            tool_calls.append("story_reuse_blocked")
+            if question and "换一个不同的例子" not in question:
+                question = question.rstrip() + " 如果这里仍是你之前讲过的同一段经历，请换一个不同的例子。"
         persist_context(session_id)
         return {
             "question": question,
@@ -633,6 +708,7 @@ class InterviewAgent:
             "route": list(context.get("stage_route") or []),
             "toolCalls": tool_calls,
             "memory": context.get("memory", []),
+            "usedStoryIds": accepted_story_ids,
             "reasoningSummary": (
                 str(parsed.get("reasoning_summary") or "")
                 + (f"；自适应路由：{context.get('route_reason', '')}" if context.get("adaptive_route") else "")
@@ -664,6 +740,8 @@ class InterviewAgent:
             "session_id": session_id,
             "note": f"面试类型：{context.get('interview_mode', '综合面')}；目标岗位：{(context.get('job') or {}).get('title', '未指定')}",
         })
+        start_used_before = set(context.get("used_story_ids") or [])
+        start_used_ids, _ = _accept_story_usage(context, question, {}, start_used_before)
         persist_context(session_id)
         return {
             "question": question,
@@ -676,6 +754,7 @@ class InterviewAgent:
             "route": list(context.get("stage_route") or []),
             "toolCalls": tool_calls,
             "memory": context.get("memory", []),
+            "usedStoryIds": start_used_ids,
             "reasoningSummary": f"本地规划器开始自适应面试，第一问进入{stage}。",
         }
 
@@ -733,6 +812,8 @@ class InterviewAgent:
             tool_result(save_interview_memory, {"session_id": session_id, "note": str(note)})
         tool_calls.append("save_interview_memory")
         context.setdefault("history", []).append({"role": "assistant", "score": score, "feedback": feedback})
+        local_used_before = set(context.get("used_story_ids") or [])
+        local_used_ids, _ = _accept_story_usage(context, next_question, {}, local_used_before)
         persist_context(session_id)
         return {
             "question": next_question,
@@ -745,6 +826,7 @@ class InterviewAgent:
             "route": list(context.get("stage_route") or []),
             "toolCalls": tool_calls,
             "memory": context.get("memory", []),
+            "usedStoryIds": local_used_ids,
             "reasoningSummary": f"本地规划器根据回答证据选择下一维度：{context.get('route_reason', '')}。",
         }
 
@@ -763,5 +845,6 @@ class InterviewAgent:
             "targetRounds": context.get("target_rounds", context.get("max_rounds", settings.max_rounds)),
             "memory": context.get("memory", []),
             "history": context.get("history", []),
+            "usedStoryIds": context.get("used_story_ids", []),
             "done": bool(context.get("done", False)),
         }

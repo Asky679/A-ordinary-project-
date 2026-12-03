@@ -641,8 +641,7 @@ src/main/java/com/careernav
 src/main/resources
   application.yml
   static/index.html
-  static/styles.css
-  static/app.js
+  static/atelier/       ????????????????
 ```
 
 

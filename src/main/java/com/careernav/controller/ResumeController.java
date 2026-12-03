@@ -97,6 +97,12 @@ public class ResumeController {
         return ApiResponse.ok("已恢复到该版本", versions.restore(id, versionId));
     }
 
+    @DeleteMapping("/{id}/versions/{versionId}")
+    public ApiResponse<Void> deleteVersion(@PathVariable Long id, @PathVariable Long versionId) {
+        versions.delete(id, versionId);
+        return ApiResponse.ok("历史快照已删除，当前简历未改变", null);
+    }
+
     @GetMapping("/{id}/versions/compare")
     public ApiResponse<ResumeVersionCompare> compareVersions(@PathVariable Long id,
                                                              @RequestParam Long left,

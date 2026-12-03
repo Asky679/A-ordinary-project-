@@ -65,7 +65,7 @@ app:
     user-agent: "${COLLECTION_USER_AGENT:CareerNavDataBot/1.0}"
     contact-email: "${COLLECTION_CONTACT_EMAIL:data-team@example.edu}"
   langgraph:
-    enabled: ${LANGGRAPH_ENABLED:false}
+    enabled: ${LANGGRAPH_ENABLED:true}
     base-url: ${LANGGRAPH_URL:http://127.0.0.1:8001}
     timeout-seconds: ${LANGGRAPH_TIMEOUT_SECONDS:60}
   qdrant:
@@ -78,3 +78,6 @@ app:
     base-url: "${EMBEDDING_BASE_URL:http://127.0.0.1:5001/v1}"
     model: "${EMBEDDING_MODEL:tfidf-svd-256}"
     dimensions: ${EMBEDDING_DIMENSIONS:256}
+  interview-embedding:
+    base-url: "${INTERVIEW_EMBEDDING_BASE_URL:http://127.0.0.1:5002}"
+    collection: "${INTERVIEW_COLLECTION:careernav_interview_questions}"

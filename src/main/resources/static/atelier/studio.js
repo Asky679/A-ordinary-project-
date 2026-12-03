@@ -1,6 +1,6 @@
 import { request, params, download } from './api.js';
 import { $, $$, esc, text, date, chips, empty, error, options, link, notify, task, showDialog, confirmAction } from './ui.js';
-import { learning } from './practice.js?v=growth-archive-1';
+import { learning } from './practice.js?v=story-memory-1';
 import { filterDemo, dataKindLabel } from './auth.js';
 import { harborMotionEnabled, playHarborSequence, turnHarborPaper } from './harbor-motion.js';
 import { activeResumeId, rememberResume, renderResumeGallery, showResumeGallery } from './resume-choice.js';
@@ -345,8 +345,8 @@ function openEditor(root, signal, items, selected, initialChapter) {
     tools.innerHTML = `${link('studio?work=1&library=1','简历仓库','quiet')}
       <button type="button" class="quiet" data-tool="ats">ATS 检查</button>
       <button type="button" class="quiet" data-tool="education">上传学历证明</button>`+
-      (currentId? `<a class="quiet" href="/api/resumes/${esc(currentId)}/pdf" download>导出 PDF</a>
-      <button type="button" class="quiet" data-tool="versions">版本档案</button>
+      (currentId? `<button type="button" class="quiet" data-tool="pdf">导出 PDF</button>
+      <button type="button" class="quiet" data-tool="versions">版本备份</button>
       <button type="button" class="quiet" data-tool="guidance">写作指导</button>
       <button type="button" class="quiet" data-tool="locks">事实保护</button>`:'');
     $$('[data-tool]',tools).forEach(button=>button.addEventListener('click',task(button,async()=>{
@@ -355,6 +355,13 @@ function openEditor(root, signal, items, selected, initialChapter) {
       menu.open = false;
       $('summary',menu).focus({preventScroll:true});
       if(button.dataset.tool==='ats') openAts();
+      if(button.dataset.tool==='pdf') {
+        const blob=await request('/resumes/'+encodeURIComponent(id)+'/pdf',{file:true});
+        if(!(blob instanceof Blob)||!blob.type.includes('pdf'))throw new Error('当前服务未返回 PDF，请稍后重试。');
+        const filename=`${draft.ownerName||'简历'}-${draft.targetRole||'目标岗位'}.pdf`.replace(/[\\/:*?"<>|]/g,'-');
+        download(blob,filename);
+        notify('PDF 已导出。');
+      }
       if(button.dataset.tool==='versions') await versions(id,()=>{
         request('/resumes/'+id).then(item=>{
           saved=[item,...saved.filter(entry=>entry.id!==item.id)];
@@ -481,13 +488,13 @@ function openEditor(root, signal, items, selected, initialChapter) {
 
 
 async function versions(id, restored) {
-  const dialog=showDialog('版本档案',`<form class="flow"><label>版本名<input name="label" maxlength="64" placeholder="例如：秋招投递版"></label><label>备注<textarea name="note" rows="2"></textarea></label><button class="button primary">保存当前版本</button></form><div id="version-list"></div>`);
+  const dialog=showDialog('简历版本备份',`<div class="version-intro"><strong>版本备份不会自动更新。</strong><p>点击“保存当前简历快照”时，系统会保存一份完整备份；之后继续修改或普通保存，都不会改变这份备份。</p><p>“恢复此版本”会用历史备份覆盖当前简历，请确认后再操作。</p></div><form class="flow"><label>版本名称<small>用于区分用途，例如：秋招母版、Java投递版、英文版</small><input name="label" maxlength="64" placeholder="例如：秋招母版"></label><label>备注<small>可选，记录目标公司、岗位或修改原因</small><textarea name="note" rows="2" placeholder="例如：投递长沙 Java 后端实习岗位"></textarea></label><button class="button primary">保存当前简历快照</button></form><div id="version-list"></div>`);
   const form=$('form',dialog), list=$('#version-list',dialog);
   async function refresh(){
     const items=await request('/resumes/'+id+'/versions');
-    list.innerHTML=items.length ? `<div class="stack">${items.map(item=>`<div class="note split"><div><strong>${text(item.label,'版本 '+item.versionNo)}</strong><p>${date(item.createdAt)} · ${esc(item.note)}</p></div><button class="quiet" type="button" data-restore="${esc(item.id)}">恢复</button></div>`).join('')}</div>` : empty('尚未保存历史版本');
+    list.innerHTML=items.length ? `<h3 class="version-section-title">已保存的历史快照</h3><p class="muted">选中“恢复此版本”后，当前简历会被该快照覆盖。</p><div class="stack">${items.map(item=>`<div class="note split"><div><strong>${text(item.label,'版本 '+item.versionNo)}</strong><p>创建于 ${date(item.createdAt)} · ${esc(item.note || '无备注')}</p></div><div class="version-actions"><button class="quiet" type="button" data-restore="${esc(item.id)}">恢复此版本</button><button class="quiet danger" type="button" data-delete-version="${esc(item.id)}">删除此版本</button></div></div>`).join('')}</div>` : empty('尚未保存历史快照','填写版本名称后，点击“保存当前简历快照”。');
     if(items.length>1){
-      list.insertAdjacentHTML('beforeend',`<form id="compare" class="fields"><label>原版本<select name="left">${options(items,items[1].id,item=>item.label||'版本 '+item.versionNo)}</select></label><label>对比版本<select name="right">${options(items,items[0].id,item=>item.label||'版本 '+item.versionNo)}</select></label><button class="quiet">查看差异</button></form><div id="changes"></div>`);
+      list.insertAdjacentHTML('beforeend',`<h3 class="version-section-title">对比两个历史版本</h3><p class="muted">选择旧版本和新版本，查看具体修改了哪些字段。</p><form id="compare" class="fields"><label>旧版本<select name="left">${options(items,items[1].id,item=>item.label||'版本 '+item.versionNo)}</select></label><label>新版本<select name="right">${options(items,items[0].id,item=>item.label||'版本 '+item.versionNo)}</select></label><button class="quiet">对比差异</button></form><div id="changes"></div>`);
       const compare=$('#compare',list);
       compare.addEventListener('submit',task($('button',compare),async()=>{
         const result=await request('/resumes/'+id+'/versions/compare?'+new URLSearchParams(new FormData(compare)));
@@ -502,16 +509,24 @@ async function versions(id, restored) {
       }));
     }
     $$('[data-restore]',list).forEach(button=>button.addEventListener('click',task(button,async()=>{
-      if(!await confirmAction('把当前简历恢复为这个历史版本？')) return;
+      if(!await confirmAction('恢复后，当前简历会被这份历史快照覆盖。确定继续吗？')) return;
       await request('/resumes/'+id+'/versions/'+button.dataset.restore+'/restore',{method:'POST'});
       restored();
       $('#dialog').close();
-      notify('已恢复历史版本。');
+      notify('已恢复历史快照，请检查当前简历内容。');
+    })));
+
+    $$('[data-delete-version]',list).forEach(button=>button.addEventListener('click',task(button,async()=>{
+      if(!await confirmAction('删除后只移除这份历史快照，当前简历不会被修改。确定删除吗？')) return;
+      await request('/resumes/'+id+'/versions/'+button.dataset.deleteVersion,{method:'DELETE'});
+      notify('历史快照已删除，当前简历未改变。');
+      await refresh();
     })));
   }
   form.addEventListener('submit',task($('button',form),async()=>{
     await request('/resumes/'+id+'/versions',{method:'POST',data:Object.fromEntries(new FormData(form))});
     form.reset();
+    notify('历史快照已保存，当前简历不会被改变。');
     await refresh();
   }));
   await refresh();

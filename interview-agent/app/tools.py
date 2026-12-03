@@ -135,6 +135,7 @@ def set_context(session_id: str, payload: dict[str, Any]) -> None:
     context.setdefault("memory", [])
     context.setdefault("history", [])
     context.setdefault("round", 1)
+    context.setdefault("used_story_ids", [])
     persist_context(session_id)
 
 
@@ -155,6 +156,7 @@ def context_public(session_id: str) -> dict[str, Any]:
         "interview_plan": context.get("interview_plan", []),
         "current_stage": context.get("current_stage", ""),
         "story_bank": context.get("story_bank", []),
+        "used_story_ids": context.get("used_story_ids", []),
         "resume": context.get("resume", {}),
         "job": context.get("job", {}),
         "memory": context.get("memory", []),
@@ -347,6 +349,33 @@ def save_interview_memory(session_id: str, note: str) -> str:
 
 
 @tool
+def mark_story_used(session_id: str, story_id: int, purpose: str = "") -> str:
+    """标记本场面试实际引用了某条跨场次故事；同一场面试不允许重复引用同一故事。"""
+    context = get_context(session_id)
+    try:
+        wanted = int(story_id)
+    except (TypeError, ValueError):
+        return json.dumps({"accepted": False, "reason": "invalid-story-id"}, ensure_ascii=False)
+    stories = context.get("story_bank") or []
+    story = next((item for item in stories if int(item.get("id") or 0) == wanted), None)
+    if story is None:
+        return json.dumps({"accepted": False, "reason": "story-not-in-session-bank"}, ensure_ascii=False)
+    used = context.setdefault("used_story_ids", [])
+    if wanted in used:
+        return json.dumps({
+            "accepted": False,
+            "reason": "story-already-used-in-this-session",
+            "storyId": wanted,
+            "title": story.get("title") or "",
+            "instruction": "换一个不同的真实经历，或明确要求候选人提供新例子。",
+        }, ensure_ascii=False)
+    used.append(wanted)
+    purpose = (purpose or "").strip()[:200]
+    context.setdefault("story_usage_purpose", {})[str(wanted)] = purpose
+    persist_context(session_id)
+    return json.dumps({"accepted": True, "storyId": wanted, "title": story.get("title") or "", "purpose": purpose}, ensure_ascii=False)
+
+@tool
 def get_interview_progress(session_id: str) -> str:
     """读取当前轮次、最大轮次、是否符合结束条件以及历史评分。"""
     context = get_context(session_id)
@@ -358,6 +387,7 @@ def get_interview_progress(session_id: str) -> str:
         "interviewMode": context.get("interview_mode", "综合面"),
         "currentStage": context.get("current_stage", ""),
         "storyBankCount": len(context.get("story_bank", [])),
+        "usedStoryIds": context.get("used_story_ids", []),
         "plan": context.get("interview_plan", []),
         "done": int(context.get("round", 1)) >= int(context.get("max_rounds", 4)),
         "averageScore": round(sum(scores) / len(scores), 1) if scores else 0,
@@ -566,5 +596,6 @@ AGENT_TOOLS = [
     search_interview_questions_qdrant,
     evaluate_candidate_answer,
     save_interview_memory,
+    mark_story_used,
     get_interview_progress,
 ]
